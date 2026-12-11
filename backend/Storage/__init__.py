@@ -7,6 +7,9 @@
     STORAGE=mongodb   MONGO_URL, MONGO_DB
     STORAGE=dynamodb  AWS_REGION, DYNAMODB_ENDPOINT (DynamoDB Local), DYNAMODB_TABLE_PREFIX
 
+PostgreSQL est le stockage de production : requêtes indexées, réservation transactionnelle,
+plusieurs workers. Les autres chargent tout le planning en mémoire (développement, démos).
+
 Les pilotes sont importés seulement pour le stockage choisi : en mode json, ni SQLAlchemy
 ni pymongo ni boto3 ne sont nécessaires.
 """
@@ -17,7 +20,7 @@ import os
 from collections.abc import Mapping
 from pathlib import Path
 
-from .base import Storage
+from .base import AgentPage, AgentRef, Storage
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -70,7 +73,11 @@ def create_storage(env: Mapping[str, str] = os.environ) -> Storage:
         from .json_storage import JsonStorage
         return JsonStorage()
 
-    if kind in ("sqlite", "postgres", "mysql"):
+    if kind == "postgres":
+        from .postgres_storage import PostgresStorage   # stockage optimisé pour la production
+        return PostgresStorage(sql_url(kind, env))
+
+    if kind in ("sqlite", "mysql"):
         from .sql_storage import SqlStorage
         return SqlStorage(kind, sql_url(kind, env))
 
@@ -86,4 +93,4 @@ def create_storage(env: Mapping[str, str] = os.environ) -> Storage:
     )
 
 
-__all__ = ["SUPPORTED", "Storage", "create_storage", "storage_kind"]
+__all__ = ["SUPPORTED", "AgentPage", "AgentRef", "Storage", "create_storage", "storage_kind"]

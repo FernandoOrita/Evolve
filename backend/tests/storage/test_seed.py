@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 
-from Models import Assignment
 from seed import seed
 from tests.storage.conftest import same
 
@@ -23,7 +22,7 @@ def test_if_empty_initialise_un_stockage_vide(local_storage, seed_schedule):
 
 def test_if_empty_ne_touche_pas_aux_donnees_existantes(local_storage, seed_schedule):
     local_storage.replace_all(seed_schedule)
-    local_storage.add_assignment(Assignment("asg_2", "shf_2", "agt_3"))
+    local_storage.book("shf_2", "agt_3")
 
     message = seed(local_storage, FIXTURE, "if-empty")
 
@@ -33,7 +32,7 @@ def test_if_empty_ne_touche_pas_aux_donnees_existantes(local_storage, seed_sched
 
 def test_always_remet_les_donnees_d_origine(local_storage, seed_schedule):
     local_storage.replace_all(seed_schedule)
-    local_storage.add_assignment(Assignment("asg_2", "shf_2", "agt_3"))
+    local_storage.book("shf_2", "agt_3")
 
     seed(local_storage, FIXTURE, "always")
 

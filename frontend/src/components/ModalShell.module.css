@@ -1,0 +1,46 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(3 5 15 / 0.65);
+  backdrop-filter: blur(8px);
+  animation: fade-in 0.25s ease both;
+}
+
+.overlayClosing {
+  animation: fade-out 0.22s ease both;
+}
+
+.panel {
+  position: relative;
+  width: min(560px, 100%);
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+  padding: 1.75rem;
+  border-radius: 24px;
+  background: linear-gradient(160deg, rgb(30 27 75 / 0.95), rgb(9 14 35 / 0.97));
+  border: 1px solid rgb(139 92 246 / 0.35);
+  box-shadow:
+    0 30px 80px -20px rgb(0 0 0 / 0.8),
+    0 0 0 1px rgb(255 255 255 / 0.04) inset;
+  animation: pop-in 0.45s var(--ease-spring) both;
+}
+
+.panelClosing {
+  animation: pop-out 0.22s ease both;
+}
+
+.glow {
+  position: absolute;
+  inset: -40% 20% auto;
+  height: 200px;
+  background: radial-gradient(circle, rgb(34 211 238 / 0.35), transparent 70%);
+  pointer-events: none;
+}
+
+.wide {
+  width: min(980px, 100%);
+}

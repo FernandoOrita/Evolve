@@ -1,9 +1,11 @@
+from urllib.parse import urlencode
+
 from flask import Flask, jsonify, request
-import threading
 
 from Models import (
     AgentNotFoundError,
     AgentUnavailableError,
+    BookingConflictError,
     BookingError,
     ShiftFullError,
     ShiftNotFoundError,
@@ -14,19 +16,20 @@ app = Flask(__name__)
 app.json.ensure_ascii = False   # accents lisibles dans les réponses JSON
 app.json.sort_keys = False      # garde l'ordre des champs : {"id", "shiftId", "agentId"}
 
-# Fichier JSON ou base de données, selon la variable d'environnement STORAGE (voir Storage/__init__.py)
+# Fichier JSON ou base de données, selon la variable d'environnement STORAGE (voir Storage/__init__.py).
+# L'atomicité des réservations est garantie par le stockage lui-même (Storage.book).
 storage = create_storage()
 
-# Le serveur traite les requêtes dans plusieurs threads : sans verrou, deux réservations
-# simultanées pourraient lire le même état et la seconde passerait alors que le quart est plein.
-# (Un seul processus : gunicorn est lancé avec --workers 1 et plusieurs threads.)
-_data_lock = threading.Lock()
+# Pagination de GET available-agents
+DEFAULT_PAGE_SIZE = 100
+MAX_PAGE_SIZE = 1000
 
 # Erreur métier -> code HTTP
 BOOKING_ERROR_STATUS: dict[type[BookingError], int] = {
     ShiftNotFoundError: 404,
     AgentNotFoundError: 404,
     ShiftFullError: 409,
+    BookingConflictError: 409,   # une autre réservation écrit au même moment : réessayer
     AgentUnavailableError: 422,
 }
 
@@ -39,15 +42,31 @@ def get_storage():
 
 @app.route("/api/shifts/<shift_id>/available-agents", methods=["GET"])
 def get_available_agents(shift_id: str):
-    """Agents qualifiés, non affectés à ce quart et sans autre quart qui le chevauche."""
-    schedule = storage.load()   # relu à chaque appel : une réservation est visible tout de suite
+    """Agents qualifiés, non affectés à ce quart et sans autre quart qui le chevauche.
 
-    shift = schedule.get_shift(shift_id)
+    Réponse : tableau JSON, trié par id, au plus `limit` agents (défaut 100, max 1000).
+    S'il y a une suite : en-têtes X-Next-Cursor et Link (rel="next") ; la page suivante
+    s'obtient avec ?cursor=<X-Next-Cursor>.
+    """
+    try:
+        limit = int(request.args.get("limit", DEFAULT_PAGE_SIZE))
+    except ValueError:
+        limit = 0
+    if not 1 <= limit <= MAX_PAGE_SIZE:
+        return jsonify({"error": f"limit doit être un entier entre 1 et {MAX_PAGE_SIZE}"}), 400
+    cursor = request.args.get("cursor") or None
+
+    shift = storage.get_shift(shift_id)
     if shift is None:
         return jsonify({"error": f"Quart introuvable : {shift_id}"}), 404
 
-    agents = schedule.available_agents(shift_id)
-    return jsonify( [agent.to_available_agent_dto() for agent in agents])
+    page = storage.available_agents(shift, limit=limit, after=cursor)
+    response = jsonify([agent.to_dict() for agent in page.items])
+    if page.next_cursor is not None:
+        next_url = f"{request.base_url}?{urlencode({'limit': limit, 'cursor': page.next_cursor})}"
+        response.headers["X-Next-Cursor"] = page.next_cursor
+        response.headers["Link"] = f'<{next_url}>; rel="next"'
+    return response
 
 
 @app.route("/api/shifts/<shift_id>/assignments", methods=["POST"])
@@ -58,13 +77,10 @@ def book_agent(shift_id: str):
     if not isinstance(agent_id, str) or not agent_id.strip():
         return jsonify({"error": 'Corps attendu : {"agentId": "<id de l\'agent>"}'}), 400
 
-    with _data_lock:   # lecture + vérification + écriture d'un seul bloc
-        schedule = storage.load()
-        try:
-            assignment = schedule.book(shift_id, agent_id)
-        except BookingError as e:
-            return jsonify({"error": str(e)}), BOOKING_ERROR_STATUS[type(e)]   # rien n'est écrit
-        storage.add_assignment(assignment)
+    try:
+        assignment = storage.book(shift_id, agent_id)   # vérifie ET enregistre d'un seul bloc (atomique)
+    except BookingError as e:
+        return jsonify({"error": str(e)}), BOOKING_ERROR_STATUS[type(e)]   # rien n'est écrit
 
     return jsonify(assignment.to_dict()), 201
 

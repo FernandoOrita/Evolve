@@ -1,4 +1,5 @@
-"""Stockage SQL (PostgreSQL, MySQL, SQLite) avec SQLAlchemy Core.
+"""Stockage SQL simple (MySQL, SQLite) avec SQLAlchemy Core. PostgreSQL a son propre stockage optimisé
+(postgres_storage.py).
 
 Les tables sont GÉNÉRÉES À PARTIR DES CLASSES du dossier Models (Schedule exclu, c'est le
 conteneur) : une table par classe, une colonne par champ de la dataclass.
@@ -43,7 +44,7 @@ from sqlalchemy.engine import URL, make_url
 
 from Models import Agent, Assignment, Qualification, Schedule, Shift
 
-from .base import Storage
+from .base import LoadAllStorage
 
 # Type Python du champ -> type de colonne SQL
 SQL_TYPES: dict[Any, Any] = {str: String(200), int: Integer, date: Date, datetime: DateTime, list[str]: JSON}
@@ -109,8 +110,9 @@ def natural_key(value: str) -> tuple[str, int]:
     return (prefix, int(number)) if number.isdigit() else (value, -1)
 
 
-class SqlStorage(Storage):
+class SqlStorage(LoadAllStorage):
     def __init__(self, kind: str, url: str | URL) -> None:
+        super().__init__()
         self.kind = kind
         self.label = LABELS[kind]
         self.url = make_url(url)

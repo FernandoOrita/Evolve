@@ -18,3 +18,4 @@ def test_storage_retourne_le_type_json():
     assert body["type"] == "json"
     assert body["label"] == "Fichier JSON"
     assert body["location"].endswith(".json")
+    assert "verrou" in body["atomicity"]

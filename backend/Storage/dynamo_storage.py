@@ -15,16 +15,17 @@ import boto3
 
 from Models import Assignment, Schedule
 
-from .base import Storage
+from .base import LoadAllStorage
 
 COLLECTIONS = ("agents", "shifts", "assignments")
 
 
-class DynamoStorage(Storage):
+class DynamoStorage(LoadAllStorage):
     kind = "dynamodb"
     label = "DynamoDB"
 
     def __init__(self, region: str, table_prefix: str, endpoint_url: str | None = None) -> None:
+        super().__init__()
         self.endpoint_url = endpoint_url
         self.region = region
         self.dynamodb = boto3.resource("dynamodb", region_name=region, endpoint_url=endpoint_url or None)

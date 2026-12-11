@@ -51,6 +51,31 @@ Repartir des données d'origine sans tout effacer :
 $env:SEED_MODE = "always"; docker compose up -d --force-recreate backend
 ```
 
+## Production : volume, performance et atomicité
+
+**PostgreSQL (`STORAGE=postgres`) est le stockage de production** ([Storage/postgres_storage.py](backend/Storage/postgres_storage.py)). Les endpoints ne chargent jamais tout le planning : chaque appel fait une ou quelques requêtes indexées.
+- **GET available-agents :** une seule requête.
+  - Qualifications via l'index `qualifications (code, expires_on, agent_id)`.
+  - Chevauchement via l'index GiST `assignments (agent_id, period)`, où `period` est une copie de la plage horaire du quart.
+- **Pagination :** au plus `limit` agents (défaut 100, max 1000), triés par id. S'il y a une suite, les en-têtes `X-Next-Cursor` et `Link: <…>; rel="next"` sont présents. La page suivante s'obtient avec `?cursor=<X-Next-Cursor>`.
+- **Plusieurs workers :** gunicorn en lance plusieurs ([gunicorn.conf.py](backend/gunicorn.conf.py)), puisque l'atomicité est garantie par la base.
+
+**Atomicité d'une réservation**, en une transaction :
+1. `SELECT … FROM shifts WHERE id = :shift FOR UPDATE NOWAIT` : verrou de la ligne du quart. Si une autre réservation le tient, **échec immédiat en 409**, sans attente.
+2. `SELECT … FROM agents WHERE id = :agent FOR UPDATE NOWAIT` : même chose pour l'agent, ce qui couvre deux quarts qui se chevauchent réservés en même temps.
+3. Vérifications : places → 409, qualifications ou chevauchement → 422.
+4. `UPDATE shifts SET assigned_count = assigned_count + 1 WHERE … AND assigned_count < headcount` : écriture conditionnelle.
+5. `INSERT INTO assignments … RETURNING id`, où l'id vient d'une séquence.
+
+**Filets de sécurité dans le schéma** (ils tiennent même pour une écriture faite hors de l'API) :
+- `CHECK (assigned_count <= headcount)` ;
+- `EXCLUDE USING gist (agent_id WITH =, period WITH &&)` : pas de chevauchement pour un agent ;
+- `UNIQUE (shift_id, agent_id)`.
+
+Les réservations sur d'autres quarts et d'autres agents passent en parallèle. Le compromis : deux requêtes simultanées sur le même quart reçoivent un 409 même s'il reste deux places. Le client réessaie.
+
+**Les autres stockages** (JSON, SQLite, MySQL, MongoDB, DynamoDB) chargent tout en mémoire et sont réservés au développement et aux démos. Leur atomicité repose sur un verrou du processus pris sans attente, donc une réservation concurrente échoue en 409, et ils tournent avec un seul worker.
+
 ## Lancer sans Docker (deux terminaux)
 
 ```powershell
@@ -80,4 +105,9 @@ $env:TEST_MYSQL_URL = "mysql+pymysql://evolve:evolve@localhost:3306/evolve"
 $env:TEST_MONGO_URL = "mongodb://localhost:27017"
 $env:TEST_DYNAMODB_ENDPOINT = "http://localhost:8000"
 cd backend; python -m pytest -v -m db
+```
+
+`tests/storage/test_concurrency.py` lance 20 réservations au même instant (barrière de threads) et vérifie qu'on ne dépasse jamais le nombre de places :
+```powershell
+python -m pytest -v tests/storage/test_concurrency.py
 ```

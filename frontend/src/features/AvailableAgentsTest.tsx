@@ -7,6 +7,7 @@ import ResponseModal from '../components/ResponseModal.tsx'
 import { AgentCards } from '../components/ResultCards.tsx'
 import { SHIFT_CASES } from '../data/testCases.ts'
 import { useApiCall } from '../hooks/useApiCall.ts'
+import styles from './AvailableAgentsTest.module.css'
 
 const OPTIONS: PickerOption[] = SHIFT_CASES.map((s) => ({
   id: s.id,
@@ -23,8 +24,21 @@ function plural(n: number) {
 /** Test : GET des agents disponibles pour un quart choisi dans la liste (ou saisi librement). */
 export default function AvailableAgentsTest({ freeInput = false }: { freeInput?: boolean }) {
   const [shiftId, setShiftId] = useState(freeInput ? '' : SHIFT_CASES[0]!.id)
-  const { loading, result, run, clearResult } = useApiCall<AvailableAgent[]>()
+  const { loading, result, setResult, run, clearResult } = useApiCall<AvailableAgent[]>()
+  const [loadingMore, setLoadingMore] = useState(false)
   const id = shiftId.trim()
+
+  /** Page suivante (curseur X-Next-Cursor) : les agents sont ajoutés à la liste déjà affichée. */
+  async function loadMore() {
+    if (!result?.nextCursor) return
+    setLoadingMore(true)
+    try {
+      const next = await fetchAvailableAgents(id, result.nextCursor)
+      setResult({ ...next, data: [...result.data, ...next.data] })
+    } finally {
+      setLoadingMore(false)
+    }
+  }
 
   return (
     <>
@@ -51,6 +65,11 @@ export default function AvailableAgentsTest({ freeInput = false }: { freeInput?:
           onClose={clearResult}
         >
           <AgentCards agents={result.data} />
+          {result.nextCursor && (
+            <button className={`btn btn-ghost ${styles.more}`} onClick={loadMore} disabled={loadingMore}>
+              {loadingMore ? <span className="spinner" aria-hidden="true" /> : '↓'} Page suivante (après {result.nextCursor})
+            </button>
+          )}
         </ResponseModal>
       )}
     </>

@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import TestCard from '../components/TestCard.tsx'
 import AvailableAgentsTest from '../features/AvailableAgentsTest.tsx'
 import BookingTest from '../features/BookingTest.tsx'
+import ConcurrentBookingTest from '../features/ConcurrentBookingTest.tsx'
 import styles from './HomePage.module.css'
 
 export default function HomePage() {
@@ -41,6 +42,16 @@ export default function HomePage() {
 
         <TestCard
           index={3}
+          title="Réservations simultanées"
+          description={<>Deux POST <code>/api/shifts/&#123;id&#125;/assignments</code> partent au même instant. Sur la dernière place, une seule peut réussir : l'autre reçoit 409.</>}
+          tag="Atomicité"
+          accent="#34d399"
+        >
+          <ConcurrentBookingTest />
+        </TestCard>
+
+        <TestCard
+          index={4}
           title="Saisie libre"
           description="Tape n'importe quel identifiant de quart pour voir comment l'API réagit."
           tag="Exploration"
@@ -50,7 +61,7 @@ export default function HomePage() {
         </TestCard>
 
         <TestCard
-          index={4}
+          index={5}
           title="Pages d'erreur"
           description="Chaque code a sa page, avec retour automatique à l'accueil. Une adresse inconnue donne la page 404."
           tag="Navigation"

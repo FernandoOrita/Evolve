@@ -22,3 +22,8 @@ class ShiftFullError(BookingError):
 
 class AgentUnavailableError(BookingError):
     """L'agent n'est pas disponible : qualification manquante/expirée, déjà affecté ou quart qui chevauche."""
+
+
+class BookingConflictError(BookingError):
+    """Une autre réservation est en train d'écrire sur ce quart ou cet agent : on échoue tout de suite
+    (le client peut réessayer) au lieu d'attendre ou de risquer une double réservation."""

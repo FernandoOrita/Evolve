@@ -11,7 +11,7 @@ from pymongo import ASCENDING, MongoClient
 
 from Models import Assignment, Schedule
 
-from .base import Storage
+from .base import LoadAllStorage
 
 COLLECTIONS = ("agents", "shifts", "assignments")
 
@@ -24,11 +24,12 @@ def from_doc(doc: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in doc.items() if k not in ("_id", "position")}
 
 
-class MongoStorage(Storage):
+class MongoStorage(LoadAllStorage):
     kind = "mongodb"
     label = "MongoDB"
 
     def __init__(self, url: str, database: str) -> None:
+        super().__init__()
         self.client: MongoClient = MongoClient(url, serverSelectionTimeoutMS=5000, tz_aware=True)
         self.db = self.client[database]
         self.database = database

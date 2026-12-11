@@ -51,8 +51,13 @@ def make_storage(kind: str, tmp_path: Path, monkeypatch):
         url = os.getenv(f"TEST_{kind.upper()}_URL")
         if not url:
             pytest.skip(f"TEST_{kind.upper()}_URL non défini")
-        from Storage.sql_storage import SqlStorage
-        storage = SqlStorage(kind, url)
+        if kind == "postgres":
+            from Storage.postgres_storage import PostgresStorage
+            storage = PostgresStorage(url)
+        else:
+            from Storage.sql_storage import SqlStorage
+            storage = SqlStorage(kind, url)
+        storage.replace_all(Schedule())   # part d'une base vide
 
         def cleanup() -> None:
             storage.replace_all(Schedule())

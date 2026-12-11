@@ -10,6 +10,7 @@ from .assignment import Assignment
 from .errors import (
     AgentNotFoundError,
     AgentUnavailableError,
+    BookingConflictError,
     BookingError,
     ShiftFullError,
     ShiftNotFoundError,
@@ -23,6 +24,7 @@ __all__ = [
     "AgentNotFoundError",
     "AgentUnavailableError",
     "Assignment",
+    "BookingConflictError",
     "BookingError",
     "Qualification",
     "Schedule",

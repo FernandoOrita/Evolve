@@ -34,5 +34,5 @@ export function useApiCall<T>() {
     }
   }
 
-  return { loading, result, run, clearResult: () => setResult(null) }
+  return { loading, result, setResult, run, clearResult: () => setResult(null) }
 }

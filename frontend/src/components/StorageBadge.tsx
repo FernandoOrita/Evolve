@@ -26,7 +26,7 @@ export default function StorageBadge() {
     <span
       className={styles.badge}
       style={{ '--tone': look.color } as CSSProperties}
-      title={`${look.kind} · ${info.location}`}
+      title={`${look.kind} · ${info.location}\nAtomicité : ${info.atomicity}`}
       aria-label={`Stockage : ${info.label}`}
     >
       <span className={styles.dot} />

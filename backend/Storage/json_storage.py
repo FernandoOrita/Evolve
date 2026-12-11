@@ -5,10 +5,10 @@ from __future__ import annotations
 from Models import Assignment, Schedule
 from Utils.json import JsonData
 
-from .base import Storage
+from .base import LoadAllStorage
 
 
-class JsonStorage(Storage):
+class JsonStorage(LoadAllStorage):
     kind = "json"
     label = "Fichier JSON"
 
