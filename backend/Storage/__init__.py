@@ -3,6 +3,8 @@
     STORAGE=json      fichier DATA_FILE (par défaut)
     STORAGE=sqlite    fichier SQLITE_PATH
     STORAGE=postgres  POSTGRES_HOST/PORT/DB/USER/PASSWORD (ou DATABASE_URL)
+
+    Désactivés (le code reste dans sql_storage.py, mongo_storage.py et dynamo_storage.py) :
     STORAGE=mysql     MYSQL_HOST/PORT/DATABASE/USER/PASSWORD (ou DATABASE_URL)
     STORAGE=mongodb   MONGO_URL, MONGO_DB
     STORAGE=dynamodb  AWS_REGION, DYNAMODB_ENDPOINT (DynamoDB Local), DYNAMODB_TABLE_PREFIX
@@ -24,8 +26,10 @@ from .base import AgentPage, AgentRef, Storage
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
-ALIASES = {"postgresql": "postgres", "pg": "postgres", "mongo": "mongodb", "dynamo": "dynamodb", "file": "json"}
-SUPPORTED = ("json", "sqlite", "postgres", "mysql", "mongodb", "dynamodb")
+ALIASES = {"postgresql": "postgres", "pg": "postgres", "file": "json"}
+# ALIASES.update({"mongo": "mongodb", "dynamo": "dynamodb"})
+SUPPORTED = ("json", "sqlite", "postgres")
+# SUPPORTED = ("json", "sqlite", "postgres", "mysql", "mongodb", "dynamodb")
 
 
 def storage_kind(env: Mapping[str, str] = os.environ) -> str:
@@ -77,20 +81,24 @@ def create_storage(env: Mapping[str, str] = os.environ) -> Storage:
         from .postgres_storage import PostgresStorage   # stockage optimisé pour la production
         return PostgresStorage(sql_url(kind, env))
 
-    if kind in ("sqlite", "mysql"):
+    if kind == "sqlite":   # if kind in ("sqlite", "mysql"):
         from .sql_storage import SqlStorage
         return SqlStorage(kind, sql_url(kind, env))
 
-    if kind == "mongodb":
-        from .mongo_storage import MongoStorage
-        return MongoStorage(env.get("MONGO_URL", "mongodb://localhost:27017"), env.get("MONGO_DB", "evolve"))
+    # --- Désactivés : mysql, mongodb, dynamodb ---
+    # if kind == "mongodb":
+    #     from .mongo_storage import MongoStorage
+    #     return MongoStorage(env.get("MONGO_URL", "mongodb://localhost:27017"), env.get("MONGO_DB", "evolve"))
+    #
+    # if kind == "dynamodb":
+    #     from .dynamo_storage import DynamoStorage
+    #     return DynamoStorage(
+    #         region=env.get("AWS_REGION", "ca-central-1"),
+    #         table_prefix=env.get("DYNAMODB_TABLE_PREFIX", "evolve_"),
+    #         endpoint_url=env.get("DYNAMODB_ENDPOINT") or None,
+    #     )
 
-    from .dynamo_storage import DynamoStorage
-    return DynamoStorage(
-        region=env.get("AWS_REGION", "ca-central-1"),
-        table_prefix=env.get("DYNAMODB_TABLE_PREFIX", "evolve_"),
-        endpoint_url=env.get("DYNAMODB_ENDPOINT") or None,
-    )
+    raise ValueError(f"STORAGE={kind!r} non géré")
 
 
 __all__ = ["SUPPORTED", "AgentPage", "AgentRef", "Storage", "create_storage", "storage_kind"]

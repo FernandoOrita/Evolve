@@ -14,3 +14,13 @@ venv/
 
 # Base SQLite locale (STORAGE=sqlite)
 /backend/data/
+
+# Terraform (le fichier .terraform.lock.hcl, lui, est versionné)
+.terraform/
+*.tfstate
+*.tfstate.*
+tfplan
+plan.txt
+infra/app/backend.hcl
+*.auto.tfvars
+terraform.tfvars

@@ -1,0 +1,11 @@
+STORAGE=postgres
+POSTGRES_HOST=localhost
+POSTGRES_PORT=5433
+POSTGRES_DB=evolve
+POSTGRES_USER=evolve
+POSTGRES_PASSWORD=evolve
+SEED_FILE=data.seed.json
+SEED_MODE=if-empty
+
+# Tests pytest sur PostgreSQL. ATTENTION : les tests effacent cette base, d'où evolve_test et non evolve.
+TEST_POSTGRES_URL=postgresql+psycopg://evolve:evolve@localhost:5433/evolve_test

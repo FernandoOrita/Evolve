@@ -11,6 +11,16 @@ import pytest
 # choisit une base de données. Défini avant l'import de app (load_dotenv n'écrase pas).
 os.environ["STORAGE"] = "json"
 
+# Bases de test (TEST_POSTGRES_URL…) lues dans backend/.env. Seules les variables TEST_* sont reprises ;
+# une valeur déjà définie dans le terminal ($env:TEST_POSTGRES_URL) a priorité.
+from pathlib import Path
+
+from dotenv import dotenv_values
+
+for _key, _value in dotenv_values(Path(__file__).resolve().parent.parent / ".env").items():
+    if _key.startswith("TEST_") and _value and _key not in os.environ:
+        os.environ[_key] = _value
+
 from Models import Agent, Assignment, Qualification, Schedule, Shift
 
 

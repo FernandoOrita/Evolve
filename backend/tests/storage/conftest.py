@@ -28,9 +28,10 @@ BACKENDS = [
     "json",
     "sqlite",
     pytest.param("postgres", marks=pytest.mark.db),
-    pytest.param("mysql", marks=pytest.mark.db),
-    pytest.param("mongodb", marks=pytest.mark.db),
-    pytest.param("dynamodb", marks=pytest.mark.db),
+    # Désactivés (json | postgres seulement) :
+    # pytest.param("mysql", marks=pytest.mark.db),
+    # pytest.param("mongodb", marks=pytest.mark.db),
+    # pytest.param("dynamodb", marks=pytest.mark.db),
 ]
 
 

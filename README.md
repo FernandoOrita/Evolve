@@ -25,9 +25,7 @@ Arrêter : `docker compose down`. Pour effacer aussi les données (volumes) : `d
 | `json` (défaut) | fichier `/data/data.json` (volume `backend-data`) | aucun |
 | `sqlite` | fichier `/data/evolve.db` (volume `backend-data`) | aucun |
 | `postgres` | PostgreSQL 17 | `postgres` (port 5433 sur ta machine) |
-| `mysql` | MySQL 8.4 | `mysql` (port 3306) |
-| `mongodb` | MongoDB 8 | `mongodb` (port 27017) |
-| `dynamodb` | DynamoDB Local | `dynamodb` (port 8000) |
+| ~~`mysql`~~, ~~`mongodb`~~, ~~`dynamodb`~~ | désactivés (lignes en commentaire dans `docker-compose.yml`, `.env`, `requirements.txt`, `Storage/__init__.py`) | — |
 
 `COMPOSE_PROFILES=${STORAGE}` (dans `.env`) démarre seulement la base choisie.
 
@@ -74,7 +72,7 @@ $env:SEED_MODE = "always"; docker compose up -d --force-recreate backend
 
 Les réservations sur d'autres quarts et d'autres agents passent en parallèle. Le compromis : deux requêtes simultanées sur le même quart reçoivent un 409 même s'il reste deux places. Le client réessaie.
 
-**Les autres stockages** (JSON, SQLite, MySQL, MongoDB, DynamoDB) chargent tout en mémoire et sont réservés au développement et aux démos. Leur atomicité repose sur un verrou du processus pris sans attente, donc une réservation concurrente échoue en 409, et ils tournent avec un seul worker.
+**Les autres stockages** (JSON, SQLite ; MySQL, MongoDB et DynamoDB sont désactivés) chargent tout en mémoire et sont réservés au développement et aux démos. Leur atomicité repose sur un verrou du processus pris sans attente, donc une réservation concurrente échoue en 409, et ils tournent avec un seul worker.
 
 ## Lancer sans Docker (deux terminaux)
 
@@ -99,11 +97,8 @@ python -m pytest -v                       # JSON + SQLite (SQLite demande sqlalc
 
 Les tests de contrat de stockage tournent aussi sur les vraies bases si les variables `TEST_*` sont définies. **Attention : ils effacent les données de la base visée.**
 ```powershell
-docker compose --profile postgres --profile mysql --profile mongodb --profile dynamodb up -d --wait postgres mysql mongodb dynamodb
+docker compose --profile postgres up -d --wait postgres
 $env:TEST_POSTGRES_URL = "postgresql+psycopg://evolve:evolve@localhost:5433/evolve"
-$env:TEST_MYSQL_URL = "mysql+pymysql://evolve:evolve@localhost:3306/evolve"
-$env:TEST_MONGO_URL = "mongodb://localhost:27017"
-$env:TEST_DYNAMODB_ENDPOINT = "http://localhost:8000"
 cd backend; python -m pytest -v -m db
 ```
 

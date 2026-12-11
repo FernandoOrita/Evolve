@@ -1,0 +1,9 @@
+# Fichier de données lu par Utils.json.JsonData (chemin relatif à la racine du projet, ou absolu)
+DATA_FILE=data.json
+
+# Stockage : json | sqlite | postgres | mysql | mongodb | dynamodb (voir .env.example)
+STORAGE=json
+
+# Tests pytest sur PostgreSQL (docker compose, port 5433). ATTENTION : les tests effacent cette base.
+# Base séparée : docker compose exec postgres psql -U evolve -d evolve -c "CREATE DATABASE evolve_test"
+TEST_POSTGRES_URL=postgresql+psycopg://evolve:evolve@localhost:5433/evolve_test

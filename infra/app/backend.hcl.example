@@ -1,0 +1,4 @@
+# Copier en backend.hcl (ignoré par git) puis : terraform -chdir=infra/app init -backend-config=backend.hcl
+# Valeur de bucket : sortie TF_STATE_BUCKET de infra/bootstrap
+bucket = "evolve-tfstate-123456789012"
+region = "ca-central-1"

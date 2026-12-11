@@ -1,0 +1,242 @@
+# CI/CD Evolve
+#   Pull request : tests backend (avec un vrai PostgreSQL), lint + build frontend, build des images Docker,
+#                  terraform fmt/validate + plan (lecture seule)
+#   Push master  : les mêmes tests, puis déploiement sur AWS (environnement « dev ») :
+#                  image backend -> ECR, terraform apply (ECS attend la nouvelle version),
+#                  frontend -> S3 + invalidation CloudFront, test de fumée
+#
+# Variables du dépôt (Settings > Secrets and variables > Actions > Variables), sorties de infra/bootstrap :
+#   AWS_REGION, TF_STATE_BUCKET, AWS_PLAN_ROLE_ARN, AWS_DEPLOY_ROLE_ARN
+
+name: CI/CD
+
+# DÉSACTIVÉ pour le moment : aucun déclenchement automatique (PR, push).
+# Lancement manuel seulement : Actions > CI/CD > Run workflow.
+# Pour réactiver : décommenter pull_request et push.
+on:
+  # pull_request:
+  # push:
+  #   branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  TF_IN_AUTOMATION: "true"
+  ECR_REPOSITORY: evolve-backend
+  IMAGE_TAG: ${{ github.sha }}
+
+jobs:
+  backend:
+    name: Backend (pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: evolve_test
+          POSTGRES_USER: evolve
+          POSTGRES_PASSWORD: evolve
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U evolve -d evolve_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - name: pytest (JSON, SQLite et PostgreSQL, concurrence comprise)
+        run: python -m pytest -v
+        env:
+          TEST_POSTGRES_URL: postgresql+psycopg://evolve:evolve@localhost:5432/evolve_test
+
+  frontend:
+    name: Frontend (lint + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build # tsc -b && vite build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          retention-days: 7
+
+  docker:
+    name: Images Docker (build)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.service }}
+          push: false
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  terraform:
+    name: Terraform (fmt, validate, plan)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # jeton OIDC pour AWS (plan)
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "^1.10.0"
+      - run: terraform fmt -check -recursive infra
+      - name: validate bootstrap
+        run: |
+          terraform -chdir=infra/bootstrap init -backend=false -input=false
+          terraform -chdir=infra/bootstrap validate
+      - name: validate app
+        run: |
+          terraform -chdir=infra/app init -backend=false -input=false
+          terraform -chdir=infra/app validate
+
+      # Plan seulement sur les PR du dépôt lui-même (les forks n'ont ni variables ni accès OIDC)
+      - name: AWS (rôle lecture seule)
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: plan
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        working-directory: infra/app
+        run: |
+          terraform init -input=false -reconfigure \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="region=${{ vars.AWS_REGION }}"
+          terraform plan -input=false -lock-timeout=5m -no-color \
+            -var "backend_image_tag=${IMAGE_TAG}" -out=tfplan | tee plan.txt
+          {
+            echo '### Terraform plan'
+            echo '```'
+            tail -c 60000 plan.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Déploiement AWS (dev)
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    needs: [backend, frontend, terraform]
+    runs-on: ubuntu-latest
+    environment:
+      name: dev # le rôle AWS de déploiement n'accepte que cet environnement
+      url: ${{ steps.tf.outputs.app_url }}
+    concurrency:
+      group: deploy-dev
+      cancel-in-progress: false # ne jamais interrompre un terraform apply
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # Les étiquettes ECR sont immuables : si l'image de ce commit existe déjà (relance), on ne la reconstruit pas
+      - name: image déjà publiée ?
+        id: image
+        run: |
+          if aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="$IMAGE_TAG" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/setup-buildx-action@v3
+        if: steps.image.outputs.exists != 'true'
+      - name: build + push backend
+        if: steps.image.outputs.exists != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ env.IMAGE_TAG }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "^1.10.0"
+          terraform_wrapper: false # sorties « terraform output » sans texte ajouté
+
+      - name: terraform apply
+        working-directory: infra/app
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="region=${{ vars.AWS_REGION }}"
+          terraform apply -input=false -auto-approve -lock-timeout=5m \
+            -var "backend_image_tag=${IMAGE_TAG}"
+
+      - name: sorties terraform
+        id: tf
+        working-directory: infra/app
+        run: |
+          echo "app_url=$(terraform output -raw app_url)" >> "$GITHUB_OUTPUT"
+          echo "bucket=$(terraform output -raw frontend_bucket)" >> "$GITHUB_OUTPUT"
+          echo "distribution=$(terraform output -raw cloudfront_distribution_id)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: frontend-dist
+          path: dist
+
+      # Fichiers avec hash (assets/) : cache d'un an ; index.html : toujours revalidé
+      - name: publier le frontend
+        run: |
+          aws s3 sync dist "s3://${{ steps.tf.outputs.bucket }}" --delete \
+            --exclude index.html --cache-control "public,max-age=31536000,immutable"
+          aws s3 cp dist/index.html "s3://${{ steps.tf.outputs.bucket }}/index.html" \
+            --cache-control "no-cache"
+          aws cloudfront create-invalidation \
+            --distribution-id "${{ steps.tf.outputs.distribution }}" --paths "/*"
+
+      - name: test de fumée
+        run: |
+          url="${{ steps.tf.outputs.app_url }}"
+          curl --fail --silent --show-error --retry 12 --retry-delay 10 --retry-all-errors "$url/api/storage"
+          echo
+          curl --fail --silent --show-error "$url/api/shifts/shf_1/available-agents"
+          echo
+          curl --fail --silent --show-error -o /dev/null "$url/"
+          echo "OK : $url"
