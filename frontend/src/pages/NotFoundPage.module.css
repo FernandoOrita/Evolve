@@ -1,0 +1,143 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.25rem;
+  padding-top: clamp(1rem, 6vh, 4rem);
+  text-align: center;
+  animation: rise-in 0.6s var(--ease-spring) both;
+}
+
+/* ---------- Grand « 404 » ---------- */
+.code {
+  display: flex;
+  gap: 0.1em;
+  font-size: clamp(6rem, 22vw, 12rem);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.code span {
+  background: var(--gradient-warm);
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 10px 40px rgb(244 114 182 / 0.45));
+  animation: float 3.2s ease-in-out infinite;
+}
+
+.code span:nth-child(2) {
+  animation-delay: -1s;
+}
+
+.code span:nth-child(3) {
+  animation-delay: -2s;
+}
+
+.code .zero {
+  background: var(--gradient);
+  background-clip: text;
+  filter: drop-shadow(0 10px 40px rgb(34 211 238 / 0.45));
+  animation:
+    float 3.2s -1s ease-in-out infinite,
+    wobble 4s ease-in-out infinite;
+}
+
+@keyframes float {
+  50% {
+    transform: translateY(-14px);
+  }
+}
+
+@keyframes wobble {
+  25% {
+    rotate: -8deg;
+  }
+  75% {
+    rotate: 8deg;
+  }
+}
+
+.title {
+  font-size: clamp(1.6rem, 4vw, 2.3rem);
+}
+
+.text,
+.details p {
+  color: var(--muted);
+  font-size: 1.05rem;
+}
+
+.text code,
+.shift {
+  padding: 0.15rem 0.5rem;
+  border-radius: 8px;
+  color: var(--pink);
+  background: rgb(244 114 182 / 0.12);
+}
+
+.details {
+  display: grid;
+  gap: 1rem;
+  justify-items: center;
+}
+
+.response {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+  padding: 1rem 1.25rem;
+  border-radius: 14px;
+  font-size: 0.85rem;
+  text-align: left;
+  background: rgb(3 6 18 / 0.7);
+  border: 1px solid rgb(251 113 133 / 0.35);
+  animation: rise-in 0.5s 0.2s var(--ease-spring) both;
+}
+
+.status {
+  font-weight: 700;
+  color: var(--red);
+}
+
+.message {
+  color: var(--amber);
+}
+
+.home {
+  margin-top: 0.5rem;
+}
+
+/* ---------- Compte à rebours ---------- */
+.countdown {
+  display: grid;
+  gap: 0.5rem;
+  width: min(280px, 80%);
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--surface-strong);
+  overflow: hidden;
+}
+
+.progress {
+  display: block;
+  height: 100%;
+  background: var(--gradient);
+  transform-origin: left;
+  animation: deplete linear forwards;
+}
+
+@keyframes deplete {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}

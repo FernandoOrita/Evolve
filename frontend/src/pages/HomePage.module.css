@@ -1,0 +1,97 @@
+.hero {
+  margin-bottom: clamp(2rem, 5vw, 3rem);
+  text-align: center;
+  animation: rise-in 0.7s var(--ease-spring) both;
+}
+
+.eyebrow {
+  display: inline-block;
+  margin-bottom: 1rem;
+  padding: 0.35rem 0.9rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--cyan);
+  background: rgb(34 211 238 / 0.1);
+  border: 1px solid rgb(34 211 238 / 0.3);
+}
+
+.hero h1 {
+  font-size: clamp(2rem, 5.5vw, 3.6rem);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.gradientText {
+  background: linear-gradient(90deg, var(--violet), var(--cyan), var(--pink), var(--violet));
+  background-size: 300% 100%;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 6s linear infinite;
+}
+
+@keyframes shimmer {
+  to {
+    background-position: 300% 0;
+  }
+}
+
+.hero p {
+  max-width: 620px;
+  margin: 1.1rem auto 0;
+  color: var(--muted);
+  font-size: 1.05rem;
+}
+
+.hero code {
+  padding: 0.1rem 0.4rem;
+  border-radius: 6px;
+  font-size: 0.9em;
+  color: var(--text);
+  background: var(--surface-strong);
+}
+
+.list {
+  display: grid;
+  gap: 1.5rem;
+}
+
+/* ---------- Test 2 : saisie ---------- */
+.inputWrap {
+  display: block;
+  margin-top: 1.5rem;
+}
+
+.inputLabel {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.input {
+  width: 100%;
+  padding: 0.9rem 1.1rem;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  font: inherit;
+  font-family: 'Cascadia Code', Consolas, monospace;
+  color: var(--text);
+  background: rgb(3 6 18 / 0.6);
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 4px rgb(34 211 238 / 0.15);
+}
+
+/* ---------- Test 3 ---------- */
+.linkRow {
+  margin-top: 1.5rem;
+}

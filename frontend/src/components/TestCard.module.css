@@ -1,0 +1,87 @@
+.card {
+  --accent: var(--violet);
+  position: relative;
+  padding: clamp(1.25rem, 3vw, 2rem);
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(16px);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  animation: rise-in 0.6s var(--ease-spring) both;
+  transition:
+    border-color 0.3s ease,
+    transform 0.3s ease;
+}
+
+/* Liseré coloré à gauche, qui s'illumine au survol */
+.card::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--accent);
+  box-shadow: 0 0 24px var(--accent);
+  opacity: 0.7;
+  transition: opacity 0.3s;
+}
+
+.card:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  transform: translateY(-2px);
+}
+
+.card:hover::before {
+  opacity: 1;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.number {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 14px;
+  font-weight: 800;
+  color: white;
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 40%, black));
+  box-shadow: 0 8px 24px -8px var(--accent);
+}
+
+.titles {
+  flex: 1;
+}
+
+.titles h2 {
+  font-size: 1.2rem;
+}
+
+.titles p {
+  margin-top: 0.25rem;
+  color: var(--muted);
+  font-size: 0.93rem;
+}
+
+.tag {
+  flex: none;
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+@media (max-width: 600px) {
+  .tag {
+    display: none;
+  }
+}

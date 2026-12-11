@@ -1,0 +1,13 @@
+# Configuration locale (peut contenir des secrets) : seul .env.example est versionné
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Tests
+.pytest_cache/

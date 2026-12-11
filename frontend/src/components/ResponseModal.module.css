@@ -1,0 +1,266 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(3 5 15 / 0.65);
+  backdrop-filter: blur(8px);
+  animation: fade-in 0.25s ease both;
+}
+
+.overlayClosing {
+  animation: fade-out 0.22s ease both;
+}
+
+.panel {
+  position: relative;
+  width: min(560px, 100%);
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+  padding: 1.75rem;
+  border-radius: 24px;
+  background: linear-gradient(160deg, rgb(30 27 75 / 0.95), rgb(9 14 35 / 0.97));
+  border: 1px solid rgb(139 92 246 / 0.35);
+  box-shadow:
+    0 30px 80px -20px rgb(0 0 0 / 0.8),
+    0 0 0 1px rgb(255 255 255 / 0.04) inset;
+  animation: pop-in 0.45s var(--ease-spring) both;
+}
+
+.panelClosing {
+  animation: pop-out 0.22s ease both;
+}
+
+.glow {
+  position: absolute;
+  inset: -40% 20% auto;
+  height: 200px;
+  background: radial-gradient(circle, rgb(34 211 238 / 0.35), transparent 70%);
+  pointer-events: none;
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(30px) scale(0.92);
+  }
+}
+
+@keyframes pop-out {
+  to {
+    opacity: 0;
+    transform: translateY(16px) scale(0.96);
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* ---------- En-tête ---------- */
+.header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.header h2 {
+  font-size: 1.35rem;
+}
+
+.subtitle {
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.subtitle strong {
+  color: var(--cyan);
+}
+
+.check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--green), var(--cyan));
+  box-shadow: 0 0 30px -4px var(--green);
+  animation: pop-in 0.5s 0.1s var(--ease-spring) both;
+}
+
+.check svg {
+  width: 1.6rem;
+  fill: none;
+  stroke: #04261b;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: draw 0.4s 0.35s ease forwards;
+}
+
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.close {
+  margin-left: auto;
+  align-self: flex-start;
+  width: 2.2rem;
+  height: 2.2rem;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--muted);
+  background: var(--surface);
+  cursor: pointer;
+  transition:
+    transform 0.3s var(--ease-spring),
+    color 0.2s;
+}
+
+.close:hover {
+  color: var(--text);
+  transform: rotate(90deg);
+}
+
+/* ---------- Méta : statut, méthode, URL, durée ---------- */
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+  font-size: 0.8rem;
+}
+
+.meta > * {
+  padding: 0.3rem 0.65rem;
+  border-radius: 8px;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 700;
+  color: var(--green);
+  background: rgb(52 211 153 / 0.12);
+}
+
+.statusDot {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--green);
+}
+
+.method {
+  font-weight: 700;
+  color: var(--violet);
+  background: rgb(139 92 246 / 0.15);
+}
+
+.url {
+  color: var(--text);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.duration {
+  color: var(--amber);
+  background: rgb(251 191 36 / 0.12);
+}
+
+/* ---------- Agents ---------- */
+.agents {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.agent {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.8rem 1rem;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  animation: rise-in 0.45s var(--ease-spring) both;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 12px;
+  font-weight: 700;
+  background: var(--gradient);
+}
+
+.agentName {
+  display: block;
+  font-weight: 600;
+}
+
+.agentId {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.empty {
+  margin-bottom: 1.25rem;
+  padding: 1rem;
+  border-radius: 14px;
+  color: var(--amber);
+  background: rgb(251 191 36 / 0.08);
+  border: 1px dashed rgb(251 191 36 / 0.4);
+}
+
+/* ---------- JSON ---------- */
+.jsonHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.5rem;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.copy {
+  padding: 0.25rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font: inherit;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.copy:hover {
+  background: var(--surface-strong);
+}
+
+.footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 1.5rem;
+}
