@@ -5,10 +5,11 @@ une ou quelques requêtes indexées, et c'est la base qui garantit les règles e
 
 Schéma (pensé pour les requêtes, pas calqué sur les classes) :
     agents(id, name)
-    qualifications(agent_id, code, expires_on)          index (code, expires_on, agent_id)
+    qualifications(agent_id, code, expires_on)          index (code, agent_id) INCLUDE (expires_on)
     shifts(id, site, start_at, end_at, headcount, assigned_count)
     shift_required_qualifications(shift_id, code, position)
     assignments(id, shift_id, agent_id, period)         period = [début, fin) du quart, copié
+                                                        index GiST (agent_id, period) et GiST (period)
 
 Garanties de la base :
     - CHECK (assigned_count <= headcount)   : jamais plus d'agents que de places
@@ -77,8 +78,10 @@ CREATE TABLE IF NOT EXISTS qualifications (
     expires_on date NOT NULL,
     PRIMARY KEY (agent_id, code)
 );
--- « qui détient CODE valide jusqu'à DATE ? » : parcours d'index, agent_id lu dans l'index
-CREATE INDEX IF NOT EXISTS ix_qualifications_code_expiry ON qualifications (code, expires_on, agent_id);
+-- « qui détient CODE ? », parcouru DANS L'ORDRE des agent_id : la pagination s'arrête dès que la
+-- page est pleine. expires_on est inclus dans l'index (pas besoin de lire la table).
+DROP INDEX IF EXISTS ix_qualifications_code_expiry;
+CREATE INDEX IF NOT EXISTS ix_qualifications_code_agent ON qualifications (code, agent_id) INCLUDE (expires_on);
 
 CREATE TABLE IF NOT EXISTS shifts (
     id             text PRIMARY KEY,
@@ -111,36 +114,45 @@ CREATE TABLE IF NOT EXISTS assignments (
     CONSTRAINT assignments_no_overlap EXCLUDE USING gist (agent_id WITH =, period WITH &&)
 );
 CREATE INDEX IF NOT EXISTS ix_assignments_shift ON assignments (shift_id);
+-- « qui travaille pendant [début, fin) ? » sans connaître l'agent
+CREATE INDEX IF NOT EXISTS ix_assignments_period ON assignments USING gist (period);
 """
 
-# Disponibilité : une requête, servie par les index. Deux variantes pour que le planificateur
-# choisisse le bon plan (avec ou sans qualifications exigées).
+# Disponibilité : une requête paginée par curseur. Le parcours se fait dans l'ordre des id et
+# s'arrête dès que `limit` agents sont trouvés : le coût dépend de la taille de la PAGE, pas du
+# nombre total d'agents.
 NOT_BUSY = """
-      NOT EXISTS (
-          SELECT 1 FROM assignments a
-          WHERE a.agent_id = ag.id
-            AND a.period && tstzrange(:start_at, :end_at))   -- couvre aussi « déjà sur ce quart »
-  AND ag.id > :after
-ORDER BY ag.id
-LIMIT :limit
+  AND NOT EXISTS (                                   -- aucun quart qui chevauche (celui-ci compris)
+      SELECT 1 FROM assignments a
+      WHERE a.agent_id = {agent} AND a.period && tstzrange(:start_at, :end_at))
 """
 
+# Avec qualifications : on parcourt l'index (code, agent_id) de la PREMIÈRE qualification exigée,
+# puis on vérifie les autres par la clé primaire (agent_id, code).
 AVAILABLE_WITH_QUALIFICATIONS = text("""
 SELECT ag.id, ag.name
-FROM agents ag
-WHERE ag.id IN (
-          SELECT q.agent_id
-          FROM shift_required_qualifications r
-          JOIN qualifications q ON q.code = r.code AND q.expires_on >= :end_date
-          WHERE r.shift_id = :shift_id
-          GROUP BY q.agent_id
-          HAVING count(*) = :required_count)
-  AND""" + NOT_BUSY)
+FROM qualifications q
+JOIN agents ag ON ag.id = q.agent_id
+WHERE q.code = :first_code
+  AND q.expires_on >= :end_date
+  AND q.agent_id > :after
+  AND NOT EXISTS (                                   -- les autres qualifications exigées, valides
+      SELECT 1 FROM unnest(CAST(:other_codes AS text[])) AS c(code)
+      WHERE NOT EXISTS (SELECT 1 FROM qualifications q2
+                        WHERE q2.agent_id = q.agent_id AND q2.code = c.code AND q2.expires_on >= :end_date))
+""" + NOT_BUSY.format(agent="q.agent_id") + """
+ORDER BY q.agent_id
+LIMIT :limit
+""")
 
 AVAILABLE_WITHOUT_QUALIFICATIONS = text("""
 SELECT ag.id, ag.name
 FROM agents ag
-WHERE""" + NOT_BUSY)
+WHERE ag.id > :after
+""" + NOT_BUSY.format(agent="ag.id") + """
+ORDER BY ag.id
+LIMIT :limit
+""")
 
 
 def utc_date(value: datetime):
@@ -199,7 +211,8 @@ class PostgresStorage(Storage):
             "start_at": shift.start,
             "end_at": shift.end,
             "end_date": utc_date(shift.end),
-            "required_count": len(shift.required_qualifications),
+            "first_code": shift.required_qualifications[0] if shift.required_qualifications else None,
+            "other_codes": list(shift.required_qualifications[1:]),
             "after": after or "",
             "limit": limit + 1,   # une ligne de plus : savoir s'il existe une page suivante
         }
