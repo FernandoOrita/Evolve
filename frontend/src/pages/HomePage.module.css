@@ -43,55 +43,22 @@
   font-size: 1.05rem;
 }
 
-.hero code {
-  padding: 0.1rem 0.4rem;
+.list {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.list code {
+  padding: 0.05rem 0.35rem;
   border-radius: 6px;
   font-size: 0.9em;
   color: var(--text);
   background: var(--surface-strong);
 }
 
-.list {
-  display: grid;
-  gap: 1.5rem;
-}
-
-/* ---------- Test 2 : saisie ---------- */
-.inputWrap {
-  display: block;
-  margin-top: 1.5rem;
-}
-
-.inputLabel {
-  display: block;
-  margin-bottom: 0.5rem;
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--muted);
-}
-
-.input {
-  width: 100%;
-  padding: 0.9rem 1.1rem;
-  border-radius: 14px;
-  border: 1px solid var(--border);
-  font: inherit;
-  font-family: 'Cascadia Code', Consolas, monospace;
-  color: var(--text);
-  background: rgb(3 6 18 / 0.6);
-  transition:
-    border-color 0.2s,
-    box-shadow 0.2s;
-}
-
-.input:focus {
-  outline: none;
-  border-color: var(--cyan);
-  box-shadow: 0 0 0 4px rgb(34 211 238 / 0.15);
-}
-
-/* ---------- Test 3 ---------- */
 .linkRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
   margin-top: 1.5rem;
 }

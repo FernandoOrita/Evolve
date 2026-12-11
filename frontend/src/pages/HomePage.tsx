@@ -1,15 +1,10 @@
-import { useState } from 'react'
 import { Link } from 'react-router'
-import ApiCallBar from '../components/ApiCallBar.tsx'
-import ShiftPicker from '../components/ShiftPicker.tsx'
 import TestCard from '../components/TestCard.tsx'
-import { SHIFT_CASES } from '../data/testCases.ts'
+import AvailableAgentsTest from '../features/AvailableAgentsTest.tsx'
+import BookingTest from '../features/BookingTest.tsx'
 import styles from './HomePage.module.css'
 
 export default function HomePage() {
-  const [selectedShift, setSelectedShift] = useState(SHIFT_CASES[0]!.id)
-  const [customShift, setCustomShift] = useState('')
-
   return (
     <>
       <section className={styles.hero}>
@@ -18,8 +13,8 @@ export default function HomePage() {
           Qui peut couvrir <span className={styles.gradientText}>ce quart&nbsp;?</span>
         </h1>
         <p>
-          Interroge l'endpoint <code>GET /api/shifts/&#123;id&#125;/available-agents</code>. Une réponse 200 ouvre la
-          réponse JSON ; un quart inconnu (404) mène à la page d'erreur.
+          Un succès ouvre la réponse JSON ; une erreur (400, 404, 409, 422…) mène à la page de ce code, qui ramène
+          ici.
         </p>
       </section>
 
@@ -27,45 +22,48 @@ export default function HomePage() {
         <TestCard
           index={1}
           title="Agents disponibles par quart"
-          description="Les quarts shf_1 et shf_2 existent et doivent retourner Marc ; les autres n'existent pas."
+          description={<>GET <code>/api/shifts/&#123;id&#125;/available-agents</code> · shf_1 et shf_2 doivent retourner Marc ; les autres n'existent pas.</>}
           tag="200 / 404"
           accent="#8b5cf6"
         >
-          <ShiftPicker cases={SHIFT_CASES} selected={selectedShift} onSelect={setSelectedShift} />
-          <ApiCallBar shiftId={selectedShift} />
+          <AvailableAgentsTest />
         </TestCard>
 
         <TestCard
           index={2}
+          title="Réserver un agent"
+          description={<>POST <code>/api/shifts/&#123;id&#125;/assignments</code> · Marc sur shf_2 réussit une fois ; la deuxième fois, le quart est complet (409).</>}
+          tag="201 / 404 / 409 / 422"
+          accent="#fbbf24"
+        >
+          <BookingTest />
+        </TestCard>
+
+        <TestCard
+          index={3}
           title="Saisie libre"
           description="Tape n'importe quel identifiant de quart pour voir comment l'API réagit."
           tag="Exploration"
           accent="#22d3ee"
         >
-          <label className={styles.inputWrap}>
-            <span className={styles.inputLabel}>Identifiant du quart</span>
-            <input
-              className={styles.input}
-              value={customShift}
-              onChange={(e) => setCustomShift(e.target.value)}
-              placeholder="ex. shf_2"
-              spellCheck={false}
-              autoComplete="off"
-            />
-          </label>
-          <ApiCallBar shiftId={customShift} />
+          <AvailableAgentsTest freeInput />
         </TestCard>
 
         <TestCard
-          index={3}
-          title="Route inexistante"
-          description="Une adresse inconnue du frontend affiche la page 404, qui ramène à l'accueil."
+          index={4}
+          title="Pages d'erreur"
+          description="Chaque code a sa page, avec retour automatique à l'accueil. Une adresse inconnue donne la page 404."
           tag="Navigation"
           accent="#f472b6"
         >
           <div className={styles.linkRow}>
+            {[400, 404, 405, 409, 422, 500, 503].map((code) => (
+              <Link key={code} to={`/${code}`} className="btn btn-ghost">
+                {code}
+              </Link>
+            ))}
             <Link to="/cette-page-n-existe-pas" className="btn btn-ghost">
-              Visiter /cette-page-n-existe-pas →
+              /cette-page-n-existe-pas →
             </Link>
           </div>
         </TestCard>

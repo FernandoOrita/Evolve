@@ -1,40 +1,38 @@
-import { availableAgentsUrl } from '../api/shiftsApi.ts'
-import { useAvailableAgents } from '../hooks/useAvailableAgents.ts'
-import ResponseModal from './ResponseModal.tsx'
+import type { HttpMethod } from '../api/http.ts'
 import styles from './ApiCallBar.module.css'
 
-/** Aperçu de la requête + bouton d'appel + erreur + modale de réponse. */
-export default function ApiCallBar({ shiftId }: { shiftId: string }) {
-  const { loading, error, result, call, clearResult, clearError } = useAvailableAgents()
-  const id = shiftId.trim()
+interface Props {
+  method: HttpMethod
+  url: string
+  /** Corps JSON envoyé, affiché sous l'URL (POST) */
+  body?: unknown
+  disabled?: boolean
+  loading: boolean
+  label: string
+  onCall: () => void
+}
 
+/** Aperçu de la requête (méthode, URL, corps) + bouton d'appel. */
+export default function ApiCallBar({ method, url, body, disabled, loading, label, onCall }: Props) {
   return (
     <div className={styles.bar}>
       <div className={styles.request}>
-        <span className={styles.method}>GET</span>
-        <code className={styles.url}>{id ? availableAgentsUrl(id) : '/api/shifts/{id}/available-agents'}</code>
+        <div className={styles.line}>
+          <span className={`${styles.method} ${method === 'POST' ? styles.post : ''}`}>{method}</span>
+          <code className={styles.url}>{url}</code>
+        </div>
+        {body !== undefined && <code className={styles.body}>{JSON.stringify(body)}</code>}
       </div>
 
-      <button className="btn btn-primary" disabled={!id || loading} onClick={() => call(id)}>
+      <button className="btn btn-primary" disabled={disabled || loading} onClick={onCall}>
         {loading ? (
           <>
             <span className="spinner" aria-hidden="true" /> Appel en cours…
           </>
         ) : (
-          <>Appeler l'API ⚡</>
+          label
         )}
       </button>
-
-      {error && (
-        <div className={styles.error} role="alert">
-          <span>⚠️ {error}</span>
-          <button className={styles.dismiss} onClick={clearError} aria-label="Masquer l'erreur">
-            ✕
-          </button>
-        </div>
-      )}
-
-      {result && <ResponseModal shiftId={result.shiftId} result={result.response} onClose={clearResult} />}
     </div>
   )
 }

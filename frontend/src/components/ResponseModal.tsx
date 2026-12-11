@@ -1,18 +1,20 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import type { ApiSuccess } from '../api/shiftsApi.ts'
-import { initials } from '../utils/initials.ts'
+import type { ApiResponse } from '../api/http.ts'
 import JsonView from './JsonView.tsx'
 import styles from './ResponseModal.module.css'
 
 interface Props {
-  shiftId: string
-  result: ApiSuccess
+  title: string
+  subtitle: ReactNode
+  response: ApiResponse<unknown>
   onClose: () => void
+  /** Résumé lisible de la réponse, affiché au-dessus du JSON brut */
+  children?: ReactNode
 }
 
-/** Modale qui présente la réponse de l'API : statut, agents sous forme de cartes, et le JSON brut. */
-export default function ResponseModal({ shiftId, result, onClose }: Props) {
+/** Modale de réponse réussie : statut, requête, résumé, puis le JSON brut. */
+export default function ResponseModal({ title, subtitle, response, onClose, children }: Props) {
   const [closing, setClosing] = useState(false)
   const [copied, setCopied] = useState(false)
   const closeButton = useRef<HTMLButtonElement>(null)
@@ -36,12 +38,10 @@ export default function ResponseModal({ shiftId, result, onClose }: Props) {
   }, [])
 
   async function copyJson() {
-    await navigator.clipboard.writeText(JSON.stringify(result.data, null, 2))
+    await navigator.clipboard.writeText(JSON.stringify(response.data, null, 2))
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }
-
-  const count = result.data.length
 
   return createPortal(
     <div
@@ -67,10 +67,8 @@ export default function ResponseModal({ shiftId, result, onClose }: Props) {
             </svg>
           </div>
           <div>
-            <h2 id="response-title">Réponse reçue</h2>
-            <p className={styles.subtitle}>
-              Quart <strong>{shiftId}</strong> · {count === 0 ? 'aucun agent disponible' : `${count} agent${count > 1 ? 's' : ''} disponible${count > 1 ? 's' : ''}`}
-            </p>
+            <h2 id="response-title">{title}</h2>
+            <p className={styles.subtitle}>{subtitle}</p>
           </div>
           <button ref={closeButton} className={styles.close} onClick={requestClose} aria-label="Fermer">
             ✕
@@ -79,30 +77,14 @@ export default function ResponseModal({ shiftId, result, onClose }: Props) {
 
         <div className={styles.meta}>
           <span className={styles.status}>
-            <span className={styles.statusDot} /> {result.status} OK
+            <span className={styles.statusDot} /> {response.status} {response.statusText}
           </span>
-          <span className={styles.method}>GET</span>
-          <code className={styles.url}>{result.url}</code>
-          <span className={styles.duration}>{result.durationMs} ms</span>
+          <span className={styles.method}>{response.method}</span>
+          <code className={styles.url}>{response.url}</code>
+          <span className={styles.duration}>{response.durationMs} ms</span>
         </div>
 
-        {count > 0 ? (
-          <ul className={styles.agents}>
-            {result.data.map((agent, i) => (
-              <li key={agent.id} className={styles.agent} style={{ animationDelay: `${150 + i * 90}ms` }}>
-                <span className={styles.avatar}>{initials(agent.name)}</span>
-                <span>
-                  <span className={styles.agentName}>{agent.name}</span>
-                  <span className={styles.agentId}>{agent.id}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className={styles.empty}>
-            La réponse est un tableau vide : personne n'est qualifié et libre pour ce quart.
-          </p>
-        )}
+        {children}
 
         <div className={styles.jsonHeader}>
           <span>JSON brut</span>
@@ -110,7 +92,7 @@ export default function ResponseModal({ shiftId, result, onClose }: Props) {
             {copied ? '✓ Copié' : 'Copier'}
           </button>
         </div>
-        <JsonView value={result.data} />
+        <JsonView value={response.data} />
 
         <footer className={styles.footer}>
           <button className="btn btn-primary" onClick={requestClose}>

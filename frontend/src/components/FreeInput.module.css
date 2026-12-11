@@ -1,0 +1,33 @@
+.wrap {
+  display: block;
+  margin-top: 1.5rem;
+}
+
+.label {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.input {
+  width: 100%;
+  padding: 0.9rem 1.1rem;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  font: inherit;
+  font-family: 'Cascadia Code', Consolas, monospace;
+  color: var(--text);
+  background: rgb(3 6 18 / 0.6);
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 4px rgb(34 211 238 / 0.15);
+}

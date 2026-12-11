@@ -34,7 +34,7 @@
     box-shadow 0.25s;
 }
 
-.invalid {
+.bad {
   --tone: var(--red);
 }
 
@@ -82,6 +82,7 @@
   border-radius: 999px;
   font-size: 0.68rem;
   font-weight: 700;
+  white-space: nowrap;
   color: var(--tone);
   background: color-mix(in srgb, var(--tone) 15%, transparent);
 }
