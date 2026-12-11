@@ -1,4 +1,5 @@
 import { Link, Outlet } from 'react-router'
+import StorageBadge from './StorageBadge.tsx'
 import styles from './Layout.module.css'
 
 export default function Layout() {
@@ -19,9 +20,7 @@ export default function Layout() {
             Evolve <span className={styles.brandSub}>· Banc d'essai API</span>
           </span>
         </Link>
-        <span className={styles.env}>
-          <span className={styles.liveDot} /> localhost:5000
-        </span>
+        <StorageBadge />
       </header>
 
       <main className={styles.main}>

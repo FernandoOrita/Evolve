@@ -1,0 +1,61 @@
+.badge {
+  --tone: var(--green);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.85rem;
+  font-size: 0.82rem;
+  color: var(--text);
+  border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tone) 12%, transparent);
+  box-shadow: 0 0 24px -10px var(--tone);
+  animation: rise-in 0.5s var(--ease-spring) both;
+  cursor: default;
+}
+
+.dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--tone);
+  animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--tone) 70%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 8px transparent;
+  }
+}
+
+.icon {
+  font-size: 1rem;
+}
+
+.kind {
+  color: var(--muted);
+}
+
+.kind::after {
+  content: ' ·';
+}
+
+.loading {
+  --tone: var(--muted);
+  color: var(--muted);
+}
+
+.offline {
+  --tone: var(--red);
+  color: #ffe4e9;
+}
+
+@media (max-width: 600px) {
+  .kind {
+    display: none;
+  }
+}

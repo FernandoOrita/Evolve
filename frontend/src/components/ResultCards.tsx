@@ -1,5 +1,6 @@
 import type { AvailableAgent, Assignment } from '../api/shiftsApi.ts'
 import { agentName, shiftTitle } from '../data/testCases.ts'
+import { useStorage } from '../hooks/storageContext.ts'
 import { initials } from '../utils/initials.ts'
 import styles from './ResultCards.module.css'
 
@@ -28,6 +29,8 @@ export function AgentCards({ agents }: { agents: AvailableAgent[] }) {
 /** Résumé de POST assignments : l'agent relié au quart. */
 export function AssignmentCard({ assignment }: { assignment: Assignment }) {
   const name = agentName(assignment.agentId)
+  const storage = useStorage()
+  const where = storage.state === 'ready' ? storage.info.label : 'le stockage'
   return (
     <div className={styles.assignment}>
       <span className={styles.assignmentId}>{assignment.id}</span>
@@ -50,7 +53,7 @@ export function AssignmentCard({ assignment }: { assignment: Assignment }) {
           </span>
         </div>
       </div>
-      <p className={styles.saved}>💾 Enregistrée dans data.json : relance le test 1 pour voir l'effet sur les disponibilités.</p>
+      <p className={styles.saved}>💾 Enregistrée dans <strong>{where}</strong> : relance le test 1 pour voir l'effet sur les disponibilités.</p>
     </div>
   )
 }

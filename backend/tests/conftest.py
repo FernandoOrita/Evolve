@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import os
 from datetime import date, datetime, timezone
 
 import pytest
+
+# Les tests de l'API utilisent toujours le stockage JSON (fichier temporaire), même si .env
+# choisit une base de données. Défini avant l'import de app (load_dotenv n'écrase pas).
+os.environ["STORAGE"] = "json"
 
 from Models import Agent, Assignment, Qualification, Schedule, Shift
 

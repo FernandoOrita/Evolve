@@ -8,7 +8,8 @@ export default defineConfig({
     // Le navigateur appelle /api/... sur Vite (port 5173), qui relaie vers Flask (port 5000) :
     // même origine pour le navigateur, donc pas besoin de CORS côté Flask.
     proxy: {
-      '/api': 'http://127.0.0.1:5000',
+      // API_PROXY_TARGET : pour viser un autre backend (ex. celui de docker compose sur un autre port)
+      '/api': process.env.API_PROXY_TARGET ?? 'http://127.0.0.1:5000',
     },
   },
 })

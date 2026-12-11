@@ -108,36 +108,6 @@
   transform: rotate(-12deg) scale(1.1);
 }
 
-.env {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.35rem 0.8rem;
-  font-size: 0.8rem;
-  color: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-}
-
-.liveDot {
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  background: var(--green);
-  box-shadow: 0 0 0 0 rgb(52 211 153 / 0.7);
-  animation: pulse 2s infinite;
-}
-
-@keyframes pulse {
-  70% {
-    box-shadow: 0 0 0 8px rgb(52 211 153 / 0);
-  }
-  100% {
-    box-shadow: 0 0 0 0 rgb(52 211 153 / 0);
-  }
-}
-
 /* ---------- Contenu ---------- */
 .main {
   flex: 1;
