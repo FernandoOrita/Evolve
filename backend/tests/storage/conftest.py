@@ -1,13 +1,9 @@
 """Fixtures des tests de stockage.
 
-`storage` est paramétrée : chaque test du contrat tourne sur CHAQUE stockage disponible.
-- json et sqlite : toujours (fichiers temporaires) ; sqlite demande sqlalchemy.
-- postgres, mysql, mongodb, dynamodb : seulement si la variable TEST_* correspondante est définie,
-  par exemple avec les conteneurs de docker compose :
-      $env:TEST_POSTGRES_URL = "postgresql+psycopg://evolve:evolve@localhost:5432/evolve_test"
-      $env:TEST_MYSQL_URL    = "mysql+pymysql://evolve:evolve@localhost:3306/evolve_test"
-      $env:TEST_MONGO_URL    = "mongodb://localhost:27017"
-      $env:TEST_DYNAMODB_ENDPOINT = "http://localhost:8000"
+`storage` est paramétrée : chaque test du contrat tourne sur les deux stockages.
+- json : toujours (fichier temporaire) ;
+- postgres : seulement si TEST_POSTGRES_URL est défini (dans le terminal ou backend/.env), par exemple
+      $env:TEST_POSTGRES_URL = "postgresql+psycopg://evolve:evolve@localhost:5433/evolve_test"
   ATTENTION : ces tests effacent le contenu de la base visée. Utiliser une base de test.
 """
 
@@ -15,7 +11,6 @@ from __future__ import annotations
 
 import json
 import os
-import uuid
 from pathlib import Path
 
 import pytest
@@ -26,65 +21,28 @@ FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "data.json"
 
 BACKENDS = [
     "json",
-    "sqlite",
     pytest.param("postgres", marks=pytest.mark.db),
-    pytest.param("mysql", marks=pytest.mark.db),
-    pytest.param("mongodb", marks=pytest.mark.db),
-    pytest.param("dynamodb", marks=pytest.mark.db),
 ]
 
 
 def make_storage(kind: str, tmp_path: Path, monkeypatch):
-    """Retourne (stockage, fonction de nettoyage). Ignore le test si la base n'est pas configurée."""
+    """Retourne (stockage, fonction de nettoyage). Ignore le test si PostgreSQL n'est pas configuré."""
     if kind == "json":
         from Storage.json_storage import JsonStorage
         monkeypatch.setenv("DATA_FILE", str(tmp_path / "data.json"))
         return JsonStorage(), lambda: None
 
-    if kind == "sqlite":
-        pytest.importorskip("sqlalchemy")
-        from Storage.sql_storage import SqlStorage
-        storage = SqlStorage("sqlite", f"sqlite:///{(tmp_path / 'evolve.db').as_posix()}")
-        return storage, storage.engine.dispose   # libère le fichier (Windows)
+    url = os.getenv("TEST_POSTGRES_URL")
+    if not url:
+        pytest.skip("TEST_POSTGRES_URL non défini")
+    from Storage.postgres_storage import PostgresStorage
+    storage = PostgresStorage(url)
+    storage.replace_all(Schedule())   # part d'une base vide
 
-    if kind in ("postgres", "mysql"):
-        url = os.getenv(f"TEST_{kind.upper()}_URL")
-        if not url:
-            pytest.skip(f"TEST_{kind.upper()}_URL non défini")
-        if kind == "postgres":
-            from Storage.postgres_storage import PostgresStorage
-            storage = PostgresStorage(url)
-        else:
-            from Storage.sql_storage import SqlStorage
-            storage = SqlStorage(kind, url)
-        storage.replace_all(Schedule())   # part d'une base vide
-
-        def cleanup() -> None:
-            storage.replace_all(Schedule())
-            storage.engine.dispose()
-        return storage, cleanup
-
-    if kind == "mongodb":
-        url = os.getenv("TEST_MONGO_URL")
-        if not url:
-            pytest.skip("TEST_MONGO_URL non défini")
-        from Storage.mongo_storage import MongoStorage
-        storage = MongoStorage(url, f"evolve_test_{uuid.uuid4().hex[:8]}")
-        return storage, lambda: storage.client.drop_database(storage.database)
-
-    endpoint = os.getenv("TEST_DYNAMODB_ENDPOINT")
-    if not endpoint:
-        pytest.skip("TEST_DYNAMODB_ENDPOINT non défini")
-    monkeypatch.setenv("AWS_ACCESS_KEY_ID", os.getenv("AWS_ACCESS_KEY_ID", "local"))
-    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", os.getenv("AWS_SECRET_ACCESS_KEY", "local"))
-    from Storage.dynamo_storage import DynamoStorage
-    storage = DynamoStorage("ca-central-1", f"test_{uuid.uuid4().hex[:8]}_", endpoint)
-
-    def drop_tables() -> None:
-        for table in storage.tables.values():
-            table.delete()
-    return storage, drop_tables
-
+    def cleanup() -> None:
+        storage.replace_all(Schedule())
+        storage.engine.dispose()
+    return storage, cleanup
 
 @pytest.fixture(params=BACKENDS)
 def storage(request, tmp_path, monkeypatch):
@@ -94,9 +52,9 @@ def storage(request, tmp_path, monkeypatch):
     cleanup()
 
 
-@pytest.fixture(params=["json", "sqlite"])
+@pytest.fixture(params=["json"])
 def local_storage(request, tmp_path, monkeypatch):
-    """Seulement les stockages locaux (fichiers), pour les tests de seed.py."""
+    """Stockage local (fichier temporaire), pour les tests de seed.py."""
     value, cleanup = make_storage(request.param, tmp_path, monkeypatch)
     yield value
     cleanup()

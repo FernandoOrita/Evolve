@@ -1,10 +1,6 @@
 flask
 python-dotenv
 
-# Pilotes de stockage (importés seulement pour le STORAGE choisi ; inutiles en mode json)
-sqlalchemy>=2.0          # STORAGE=sqlite | postgres | mysql
-psycopg[binary]>=3.2     # STORAGE=postgres
-pymysql>=1.1             # STORAGE=mysql
-cryptography             # authentification MySQL 8 (caching_sha2_password)
-pymongo>=4.8             # STORAGE=mongodb
-boto3>=1.35              # STORAGE=dynamodb
+# Pilote PostgreSQL (importé seulement si STORAGE=postgres ; inutile en mode json)
+sqlalchemy>=2.0
+psycopg[binary]>=3.2

@@ -52,15 +52,15 @@ class TestQualifications:
         agent = make_agent("a", "A", {"GUARD_LICENSE": date(2026, 9, 1)})
         assert not Schedule([agent], [SHIFT], []).is_agent_available(agent, SHIFT)
 
-    def test_expire_pendant_le_quart_de_nuit(self):
-        # Valide au début (15 sept.) mais pas jusqu'à la fin (16 sept.) : refusé
+    def test_expire_le_jour_du_debut_reste_valide(self):
+        # Énoncé : « expiresOn on or after the shift's start ». Le quart commence le 15 sept. à 22 h :
+        # une qualification qui expire le 15 est valide, même si le quart de nuit finit le 16.
         agent = make_agent("a", "A", {"GUARD_LICENSE": date(2026, 9, 15)})
-        assert not Schedule([agent], [SHIFT], []).is_agent_available(agent, SHIFT)
-
-    def test_expire_le_jour_de_la_fin_reste_valide(self):
-        # Cas limite : expires_on est INCLUS
-        agent = make_agent("a", "A", {"GUARD_LICENSE": date(2026, 9, 16)})
         assert Schedule([agent], [SHIFT], []).is_agent_available(agent, SHIFT)
+
+    def test_expire_la_veille_du_debut_est_refusee(self):
+        agent = make_agent("a", "A", {"GUARD_LICENSE": date(2026, 9, 14)})
+        assert not Schedule([agent], [SHIFT], []).is_agent_available(agent, SHIFT)
 
     def test_toutes_les_qualifications_sont_exigees(self):
         shift = Shift("s2", "Site", utc(2026, 9, 15, 22), utc(2026, 9, 16, 6), ["GUARD_LICENSE", "CROWD_CONTROL"], 1)

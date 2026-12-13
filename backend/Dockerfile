@@ -14,7 +14,7 @@ RUN pip install -r requirements.txt gunicorn
 
 COPY . .
 
-# Utilisateur non-root ; /data reçoit data.json (STORAGE=json) ou evolve.db (STORAGE=sqlite)
+# Utilisateur non-root ; /data reçoit data.json (STORAGE=json)
 RUN useradd --create-home --uid 10001 app \
     && mkdir -p /data \
     && chown app:app /data
@@ -22,7 +22,6 @@ USER app
 
 ENV STORAGE=json \
     DATA_FILE=/data/data.json \
-    SQLITE_PATH=/data/evolve.db \
     SEED_FILE=/app/data.seed.json \
     SEED_MODE=if-empty
 

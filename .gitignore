@@ -1,6 +1,6 @@
 # Configuration locale (peut contenir des secrets) : seul .env.example est versionné
-.env
-.env.*
+# (.env* couvre aussi .envPg, .envJson…)
+.env*
 !.env.example
 
 # Python
@@ -11,6 +11,3 @@ venv/
 
 # Tests
 .pytest_cache/
-
-# Base SQLite locale (STORAGE=sqlite)
-/backend/data/

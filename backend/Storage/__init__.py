@@ -1,31 +1,24 @@
 """Choix du stockage par la variable d'environnement STORAGE.
 
-    STORAGE=json      fichier DATA_FILE (par défaut)
-    STORAGE=sqlite    fichier SQLITE_PATH
-    STORAGE=postgres  POSTGRES_HOST/PORT/DB/USER/PASSWORD (ou DATABASE_URL)
-    STORAGE=mysql     MYSQL_HOST/PORT/DATABASE/USER/PASSWORD (ou DATABASE_URL)
-    STORAGE=mongodb   MONGO_URL, MONGO_DB
-    STORAGE=dynamodb  AWS_REGION, DYNAMODB_ENDPOINT (DynamoDB Local), DYNAMODB_TABLE_PREFIX
+    STORAGE=json      fichier DATA_FILE (par défaut) : itérations 1 et 2, développement
+    STORAGE=postgres  POSTGRES_HOST/PORT/DB/USER/PASSWORD (ou DATABASE_URL) : itération 3, production
 
 PostgreSQL est le stockage de production : requêtes indexées, réservation transactionnelle,
-plusieurs workers. Les autres chargent tout le planning en mémoire (développement, démos).
+plusieurs workers. JSON charge tout le planning en mémoire.
 
-Les pilotes sont importés seulement pour le stockage choisi : en mode json, ni SQLAlchemy
-ni pymongo ni boto3 ne sont nécessaires.
+Le pilote PostgreSQL est importé seulement si STORAGE=postgres : en mode json, SQLAlchemy
+n'est pas nécessaire.
 """
 
 from __future__ import annotations
 
 import os
 from collections.abc import Mapping
-from pathlib import Path
 
 from .base import AgentPage, AgentRef, Storage
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-
-ALIASES = {"postgresql": "postgres", "pg": "postgres", "mongo": "mongodb", "dynamo": "dynamodb", "file": "json"}
-SUPPORTED = ("json", "sqlite", "postgres", "mysql", "mongodb", "dynamodb")
+ALIASES = {"postgresql": "postgres", "pg": "postgres", "file": "json"}
+SUPPORTED = ("json", "postgres")
 
 
 def storage_kind(env: Mapping[str, str] = os.environ) -> str:
@@ -36,61 +29,28 @@ def storage_kind(env: Mapping[str, str] = os.environ) -> str:
     return kind
 
 
-def sql_url(kind: str, env: Mapping[str, str] = os.environ):
+def postgres_url(env: Mapping[str, str] = os.environ):
     from sqlalchemy.engine import URL
 
     if env.get("DATABASE_URL"):
         return env["DATABASE_URL"]
-    if kind == "sqlite":
-        path = Path(env.get("SQLITE_PATH", "data/evolve.db"))
-        path = path if path.is_absolute() else PROJECT_ROOT / path
-        path.parent.mkdir(parents=True, exist_ok=True)
-        return URL.create("sqlite", database=str(path))
-    if kind == "postgres":
-        return URL.create(
-            "postgresql+psycopg",
-            username=env.get("POSTGRES_USER", "evolve"),
-            password=env.get("POSTGRES_PASSWORD", "evolve"),
-            host=env.get("POSTGRES_HOST", "localhost"),
-            port=int(env.get("POSTGRES_PORT", "5432")),
-            database=env.get("POSTGRES_DB", "evolve"),
-        )
     return URL.create(
-        "mysql+pymysql",
-        username=env.get("MYSQL_USER", "evolve"),
-        password=env.get("MYSQL_PASSWORD", "evolve"),
-        host=env.get("MYSQL_HOST", "localhost"),
-        port=int(env.get("MYSQL_PORT", "3306")),
-        database=env.get("MYSQL_DATABASE", "evolve"),
-        query={"charset": "utf8mb4"},
+        "postgresql+psycopg",
+        username=env.get("POSTGRES_USER", "evolve"),
+        password=env.get("POSTGRES_PASSWORD", "evolve"),
+        host=env.get("POSTGRES_HOST", "localhost"),
+        port=int(env.get("POSTGRES_PORT", "5432")),
+        database=env.get("POSTGRES_DB", "evolve"),
     )
 
 
 def create_storage(env: Mapping[str, str] = os.environ) -> Storage:
-    kind = storage_kind(env)
+    if storage_kind(env) == "postgres":
+        from .postgres_storage import PostgresStorage
+        return PostgresStorage(postgres_url(env))
 
-    if kind == "json":
-        from .json_storage import JsonStorage
-        return JsonStorage()
-
-    if kind == "postgres":
-        from .postgres_storage import PostgresStorage   # stockage optimisé pour la production
-        return PostgresStorage(sql_url(kind, env))
-
-    if kind in ("sqlite", "mysql"):
-        from .sql_storage import SqlStorage
-        return SqlStorage(kind, sql_url(kind, env))
-
-    if kind == "mongodb":
-        from .mongo_storage import MongoStorage
-        return MongoStorage(env.get("MONGO_URL", "mongodb://localhost:27017"), env.get("MONGO_DB", "evolve"))
-
-    from .dynamo_storage import DynamoStorage
-    return DynamoStorage(
-        region=env.get("AWS_REGION", "ca-central-1"),
-        table_prefix=env.get("DYNAMODB_TABLE_PREFIX", "evolve_"),
-        endpoint_url=env.get("DYNAMODB_ENDPOINT") or None,
-    )
+    from .json_storage import JsonStorage
+    return JsonStorage()
 
 
 __all__ = ["SUPPORTED", "AgentPage", "AgentRef", "Storage", "create_storage", "storage_kind"]

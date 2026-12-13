@@ -89,7 +89,7 @@ def paginate(agents: list[AgentRef], limit: int, after: str | None) -> AgentPage
 
 
 class LoadAllStorage(Storage):
-    """Stockages simples (JSON, SQLite, MySQL, MongoDB, DynamoDB) : on charge tout le planning et
+    """Stockage simple (JSON) : on charge tout le planning et
     la logique de Schedule décide. Correct mais en O(taille des données) : pour le développement,
     les démos et les petits volumes. En production, utiliser PostgreSQL (PostgresStorage).
 

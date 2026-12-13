@@ -1,17 +1,13 @@
-# Evolve : frontend (nginx) + backend (Flask) + la base choisie.
+# Evolve : frontend (nginx) + backend (Flask) + PostgreSQL si STORAGE=postgres.
 #
-#   1. Copier .env.example en .env, choisir STORAGE (et éventuellement SEED_FILE / SEED_MODE)
+#   1. Copier .env.example en .env, choisir STORAGE (json | postgres), et éventuellement SEED_FILE / SEED_MODE
 #   2. docker compose up --build
 #   3. Ouvrir http://localhost:8080
 #
-# Chaque base a un « profil » du même nom que sa valeur STORAGE : COMPOSE_PROFILES=${STORAGE}
-# (dans .env) ne démarre que la base utilisée. json et sqlite n'ont pas de conteneur de base.
+# Le service postgres a le profil « postgres » : COMPOSE_PROFILES=${STORAGE} (dans .env) ne le démarre
+# que si STORAGE=postgres. En mode json, il n'y a pas de conteneur de base.
 
 name: evolve
-
-x-db-dependency: &db-dependency
-  condition: service_healthy
-  required: false        # ignorée si le profil de cette base n'est pas actif
 
 services:
   backend:
@@ -21,40 +17,23 @@ services:
       # Initialisation : le JSON choisi (SEED_FILE côté hôte) est monté en /seed/seed.json
       SEED_FILE: /seed/seed.json
       SEED_MODE: ${SEED_MODE:-if-empty}
-      # json / sqlite : dans le volume backend-data
+      # json : dans le volume backend-data
       DATA_FILE: /data/data.json
-      SQLITE_PATH: /data/evolve.db
       # postgres
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
       POSTGRES_DB: ${POSTGRES_DB:-evolve}
       POSTGRES_USER: ${POSTGRES_USER:-evolve}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-evolve}
-      # mysql
-      MYSQL_HOST: mysql
-      MYSQL_PORT: 3306
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-evolve}
-      MYSQL_USER: ${MYSQL_USER:-evolve}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-evolve}
-      # mongodb
-      MONGO_URL: mongodb://mongodb:27017
-      MONGO_DB: ${MONGO_DB:-evolve}
-      # dynamodb (DynamoDB Local ; les clés sont factices mais obligatoires pour boto3)
-      DYNAMODB_ENDPOINT: http://dynamodb:8000
-      DYNAMODB_TABLE_PREFIX: ${DYNAMODB_TABLE_PREFIX:-evolve_}
-      AWS_REGION: ${AWS_REGION:-ca-central-1}
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-local}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-local}
     volumes:
       - backend-data:/data
       - ${SEED_FILE:-./backend/data.seed.json}:/seed/seed.json:ro
     ports:
       - "${BACKEND_PORT:-5000}:5000"
     depends_on:
-      postgres: *db-dependency
-      mysql: *db-dependency
-      mongodb: *db-dependency
-      dynamodb: *db-dependency
+      postgres:
+        condition: service_healthy
+        required: false        # ignorée en mode json (profil postgres inactif)
     restart: unless-stopped
 
   frontend:
@@ -68,7 +47,6 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  # ---------------- Bases de données (une seule démarre, selon le profil) ----------------
   postgres:
     image: postgres:17-alpine
     profiles: [postgres]
@@ -86,56 +64,6 @@ services:
       timeout: 3s
       retries: 20
 
-  mysql:
-    image: mysql:8.4
-    profiles: [mysql]
-    environment:
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-evolve}
-      MYSQL_USER: ${MYSQL_USER:-evolve}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-evolve}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-evolve-root}
-    volumes:
-      - mysql-data:/var/lib/mysql
-    ports:
-      - "${MYSQL_PORT:-3306}:3306"
-    healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$${MYSQL_USER} -p$${MYSQL_PASSWORD} --silent"]
-      interval: 5s
-      timeout: 3s
-      retries: 30
-
-  mongodb:
-    image: mongo:8
-    profiles: [mongodb]
-    volumes:
-      - mongo-data:/data/db
-    ports:
-      - "${MONGO_PORT:-27017}:27017"
-    healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-
-  dynamodb:
-    image: amazon/dynamodb-local:latest
-    profiles: [dynamodb]
-    command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-dbPath", "/home/dynamodblocal/data"]
-    user: root               # le volume nommé appartient à root : l'image ne pourrait pas y écrire sinon
-    volumes:
-      - dynamodb-data:/home/dynamodblocal/data
-    ports:
-      - "${DYNAMODB_PORT:-8000}:8000"
-    healthcheck:
-      # l'image n'a ni curl ni wget : on vérifie que le port répond
-      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8000'"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-
 volumes:
   backend-data:
   postgres-data:
-  mysql-data:
-  mongo-data:
-  dynamodb-data:

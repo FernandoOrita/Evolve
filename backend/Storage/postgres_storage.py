@@ -33,6 +33,7 @@ sécurité si quelqu'un écrit dans la base sans passer par ce code.
 from __future__ import annotations
 
 import os
+import time
 from datetime import datetime, timezone
 from typing import Any
 
@@ -60,6 +61,7 @@ LOCK_NOT_AVAILABLE = "55P03"   # FOR UPDATE NOWAIT : ligne déjà verrouillée
 EXCLUSION_VIOLATION = "23P01"  # chevauchement refusé par la contrainte EXCLUDE
 UNIQUE_VIOLATION = "23505"
 CHECK_VIOLATION = "23514"      # assigned_count > headcount
+CODE_COUNTS_TTL = 60.0
 
 # Verrou consultatif : un seul processus crée le schéma à la fois (plusieurs workers démarrent ensemble)
 SCHEMA_LOCK_ID = 74_210_001
@@ -127,19 +129,22 @@ NOT_BUSY = """
       WHERE a.agent_id = {agent} AND a.period && tstzrange(:start_at, :end_at))
 """
 
-# Avec qualifications : on parcourt l'index (code, agent_id) de la PREMIÈRE qualification exigée,
-# puis on vérifie les autres par la clé primaire (agent_id, code).
+# Avec qualifications : on parcourt l'index (code, agent_id) de la PREMIÈRE qualification exigée
+# (la plus rare, choisie par l'appelant), puis on vérifie les autres par la clé primaire (agent_id, code).
+# Sous-requête SCALAIRE corrélée (count = nombre de codes) : PostgreSQL l'exécute candidat par candidat
+# avec la clé primaire. La forme NOT EXISTS (unnest … NOT EXISTS …) était « décorrélée » par le planificateur
+# en un tri de TOUTE la table qualifications : 4,2 s sur 3 M d'affectations, contre quelques ms ici.
 AVAILABLE_WITH_QUALIFICATIONS = text("""
 SELECT ag.id, ag.name
 FROM qualifications q
 JOIN agents ag ON ag.id = q.agent_id
 WHERE q.code = :first_code
-  AND q.expires_on >= :end_date
+  AND q.expires_on >= :start_date
   AND q.agent_id > :after
-  AND NOT EXISTS (                                   -- les autres qualifications exigées, valides
-      SELECT 1 FROM unnest(CAST(:other_codes AS text[])) AS c(code)
-      WHERE NOT EXISTS (SELECT 1 FROM qualifications q2
-                        WHERE q2.agent_id = q.agent_id AND q2.code = c.code AND q2.expires_on >= :end_date))
+  AND (SELECT count(*) FROM qualifications q2        -- les autres qualifications exigées, valides
+       WHERE q2.agent_id = q.agent_id
+         AND q2.code = ANY(CAST(:other_codes AS text[]))
+         AND q2.expires_on >= :start_date) = cardinality(CAST(:other_codes AS text[]))
 """ + NOT_BUSY.format(agent="q.agent_id") + """
 ORDER BY q.agent_id
 LIMIT :limit
@@ -156,7 +161,8 @@ LIMIT :limit
 
 
 def utc_date(value: datetime):
-    """Date (UTC) à laquelle les qualifications doivent encore être valides : la fin du quart."""
+    """Date (UTC) à laquelle les qualifications doivent encore être valides : le début du quart
+    (énoncé : « expiresOn on or after the shift's start »)."""
     return value.astimezone(timezone.utc).date()
 
 
@@ -181,6 +187,8 @@ class PostgresStorage(Storage):
             pool_size=int(os.getenv("DB_POOL_SIZE", "10")),
             max_overflow=int(os.getenv("DB_MAX_OVERFLOW", "5")),
         )
+        self._code_counts: dict[str, int] = {}
+        self._code_counts_at = float("-inf")
         self.create_schema()
 
     def create_schema(self) -> None:
@@ -195,8 +203,14 @@ class PostgresStorage(Storage):
             text("SELECT code FROM shift_required_qualifications WHERE shift_id = :id ORDER BY position"),
             {"id": row.id},
         ).scalars().all()
-        return Shift(id=row.id, site=row.site, start=row.start_at, end=row.end_at,
-                     required_qualifications=list(codes), headcount=row.headcount)
+        return Shift(
+            id=row.id,
+            site=row.site,
+            start=row.start_at.astimezone(timezone.utc),
+            end=row.end_at.astimezone(timezone.utc),
+            required_qualifications=list(codes),
+            headcount=row.headcount,
+        )
 
     def get_shift(self, shift_id: str) -> Shift | None:
         with self.engine.connect() as conn:
@@ -205,19 +219,31 @@ class PostgresStorage(Storage):
             ).first()
             return self._shift_from_row(conn, row) if row else None
 
+    def _rarest_first(self, conn: Connection, codes: list[str]) -> list[str]:
+        """Codes du moins détenu au plus détenu : la requête parcourt l'index du premier, donc moins de candidats.
+        Les effectifs par code changent lentement : recalculés au plus toutes les CODE_COUNTS_TTL secondes."""
+        if len(codes) < 2:
+            return codes
+        if time.monotonic() - self._code_counts_at > CODE_COUNTS_TTL:
+            self._code_counts = dict(conn.execute(
+                text("SELECT code, count(*) FROM qualifications GROUP BY code")).all())
+            self._code_counts_at = time.monotonic()
+        return sorted(codes, key=lambda code: self._code_counts.get(code, 0))
+
     def available_agents(self, shift: Shift, limit: int, after: str | None = None) -> AgentPage:
-        params = {
-            "shift_id": shift.id,
-            "start_at": shift.start,
-            "end_at": shift.end,
-            "end_date": utc_date(shift.end),
-            "first_code": shift.required_qualifications[0] if shift.required_qualifications else None,
-            "other_codes": list(shift.required_qualifications[1:]),
-            "after": after or "",
-            "limit": limit + 1,   # une ligne de plus : savoir s'il existe une page suivante
-        }
-        query = AVAILABLE_WITH_QUALIFICATIONS if shift.required_qualifications else AVAILABLE_WITHOUT_QUALIFICATIONS
         with self.engine.connect() as conn:
+            codes = self._rarest_first(conn, list(shift.required_qualifications))
+            params = {
+                "shift_id": shift.id,
+                "start_at": shift.start,
+                "end_at": shift.end,
+                "start_date": utc_date(shift.start),
+                "first_code": codes[0] if codes else None,
+                "other_codes": codes[1:],
+                "after": after or "",
+                "limit": limit + 1,   # une ligne de plus : savoir s'il existe une page suivante
+            }
+            query = AVAILABLE_WITH_QUALIFICATIONS if codes else AVAILABLE_WITHOUT_QUALIFICATIONS
             rows = conn.execute(query, params).all()
         items = [AgentRef(r.id, r.name) for r in rows[:limit]]
         return AgentPage(items=items, next_cursor=items[-1].id if len(rows) > limit else None)
@@ -267,9 +293,9 @@ class PostgresStorage(Storage):
             FROM shift_required_qualifications r
             WHERE r.shift_id = :shift_id
               AND NOT EXISTS (SELECT 1 FROM qualifications q
-                              WHERE q.agent_id = :agent_id AND q.code = r.code AND q.expires_on >= :end_date)
+                              WHERE q.agent_id = :agent_id AND q.code = r.code AND q.expires_on >= :start_date)
             ORDER BY r.position"""),
-            {"shift_id": shift_id, "agent_id": agent_id, "end_date": utc_date(shift.end_at)},
+            {"shift_id": shift_id, "agent_id": agent_id, "start_date": utc_date(shift.start_at)},
         ).scalars().all()
         if missing:
             raise AgentUnavailableError(
@@ -325,7 +351,8 @@ class PostgresStorage(Storage):
             return Schedule(
                 agents=[Agent(r.id, r.name, quals.get(r.id, []))
                         for r in conn.execute(text("SELECT id, name FROM agents ORDER BY id"))],
-                shifts=[Shift(r.id, r.site, r.start_at, r.end_at, required.get(r.id, []), r.headcount)
+                shifts=[Shift(r.id, r.site, r.start_at.astimezone(timezone.utc),
+                              r.end_at.astimezone(timezone.utc), required.get(r.id, []), r.headcount)
                         for r in conn.execute(text("SELECT id, site, start_at, end_at, headcount FROM shifts ORDER BY id"))],
                 assignments=[Assignment(r.id, r.shift_id, r.agent_id)
                              for r in conn.execute(text("SELECT id, shift_id, agent_id FROM assignments ORDER BY id"))],

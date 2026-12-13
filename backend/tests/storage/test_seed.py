@@ -1,4 +1,4 @@
-"""Initialisation par seed.py : les trois modes, sur le stockage JSON et SQLite."""
+"""Initialisation par seed.py : les trois modes, sur le stockage JSON."""
 
 from __future__ import annotations
 

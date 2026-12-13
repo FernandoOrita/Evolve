@@ -1,6 +1,6 @@
 """Le CONTRAT de stockage : chaque implémentation doit se comporter pareil.
 
-Chaque test tourne une fois par stockage (json, sqlite, et les bases définies par TEST_*).
+Chaque test tourne une fois par stockage (json, et postgres si TEST_POSTGRES_URL est défini).
 Ce sont les méthodes qu'utilise l'API : get_shift, available_agents (paginé), book (atomique).
 """
 
@@ -77,6 +77,21 @@ def test_disponibles_scenario_de_l_enonce(seeded):
         page = seeded.available_agents(seeded.get_shift(shift_id), limit=100)
         assert page.items == [MARC]
         assert page.next_cursor is None
+
+
+def test_expiration_comparee_au_debut_du_quart(storage, seed_schedule):
+    # shf_1 : 15 sept. 22 h -> 16 sept. 6 h. Énoncé : « expiresOn on or after the shift's start ».
+    jour_du_debut = make_agent("agt_8", "Expire le jour du début", {"GUARD_LICENSE": date(2026, 9, 15)})
+    la_veille = make_agent("agt_9", "Expire la veille", {"GUARD_LICENSE": date(2026, 9, 14)})
+    storage.replace_all(Schedule(seed_schedule.agents + [jour_du_debut, la_veille],
+                                 seed_schedule.shifts, seed_schedule.assignments))
+
+    ids = [a.id for a in storage.available_agents(storage.get_shift("shf_1"), 100).items]
+    assert "agt_8" in ids and "agt_9" not in ids
+
+    with pytest.raises(AgentUnavailableError):    # avant de remplir la dernière place de shf_1
+        storage.book("shf_1", "agt_9")
+    assert storage.book("shf_1", "agt_8").agent_id == "agt_8"
 
 
 def test_pagination_par_curseur(seeded):

@@ -1,6 +1,11 @@
+from pathlib import Path
 from urllib.parse import urlencode
 
+from dotenv import load_dotenv
 from flask import Flask, jsonify, request
+
+# backend/.env AVANT create_storage() : STORAGE, POSTGRES_*… Une variable déjà définie (terminal, Docker) a priorité.
+load_dotenv(Path(__file__).resolve().parent / ".env")
 
 from Models import (
     AgentNotFoundError,

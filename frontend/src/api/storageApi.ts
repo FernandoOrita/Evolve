@@ -1,6 +1,6 @@
 import { request } from './http.ts'
 
-export type StorageType = 'json' | 'sqlite' | 'postgres' | 'mysql' | 'mongodb' | 'dynamodb'
+export type StorageType = 'json' | 'postgres'
 
 export interface StorageInfo {
   type: StorageType

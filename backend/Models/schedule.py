@@ -46,13 +46,14 @@ class Schedule:
         """Pourquoi l'agent ne peut pas prendre ce quart, ou None s'il est disponible.
 
         Un agent est disponible pour un quart s'il :
-        1. détient toutes les qualifications exigées, valides jusqu'à la FIN du quart ;
+        1. détient toutes les qualifications exigées, avec expiresOn le jour du DÉBUT du quart ou après
+           (énoncé : « expiresOn on or after the shift's start ») ;
         2. n'est pas déjà affecté à ce quart ;
         3. n'a aucune autre affectation dont le quart chevauche celui-ci.
         """
         missing = [
             code for code in shift.required_qualifications
-            if not agent.has_qualification(code, shift.end.date())
+            if not agent.has_qualification(code, shift.start.date())
         ]
         if missing:
             return f"Qualification manquante ou expirée : {', '.join(missing)}"
