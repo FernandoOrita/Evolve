@@ -30,10 +30,13 @@ def storage_kind(env: Mapping[str, str] = os.environ) -> str:
 
 
 def postgres_url(env: Mapping[str, str] = os.environ):
-    from sqlalchemy.engine import URL
+    from sqlalchemy.engine import URL, make_url
 
     if env.get("DATABASE_URL"):
-        return env["DATABASE_URL"]
+        url = make_url(env["DATABASE_URL"])
+        if url.drivername in {"postgres", "postgresql"}:
+            return url.set(drivername="postgresql+psycopg")
+        return url
     return URL.create(
         "postgresql+psycopg",
         username=env.get("POSTGRES_USER", "evolve"),

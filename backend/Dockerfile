@@ -28,7 +28,7 @@ ENV STORAGE=json \
 EXPOSE 5000
 
 HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=5 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/api/storage', timeout=2)"
+    CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.getenv('PORT', '5000') + '/api/storage', timeout=2)"
 
 # 1) initialise le stockage (attend que la base soit prête), 2) démarre l'API.
 # Nombre de workers selon le stockage : voir gunicorn.conf.py (PostgreSQL : plusieurs ; sinon 1).

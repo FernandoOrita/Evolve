@@ -55,6 +55,7 @@ class Schedule:
             code for code in shift.required_qualifications
             if not agent.has_qualification(code, shift.start.date())
         ]
+
         if missing:
             return f"Qualification manquante ou expirée : {', '.join(missing)}"
 
