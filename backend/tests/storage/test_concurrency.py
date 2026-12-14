@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from Models import BookingConflictError, Schedule, ShiftFullError
+from models import BookingConflictError, Schedule, ShiftFullError
 from tests.storage.conftest import make_storage
 
 

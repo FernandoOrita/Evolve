@@ -8,7 +8,7 @@ import pytest
 
 import app as app_module
 from app import app
-from Models import BookingConflictError
+from models import BookingConflictError
 
 pytestmark = pytest.mark.integration
 
@@ -57,7 +57,7 @@ def test_reservation_concurrente_retourne_409(client, monkeypatch):
     def en_cours(shift_id, agent_id):
         raise BookingConflictError("Une autre réservation est en cours d'enregistrement : réessayez")
 
-    monkeypatch.setattr(app_module.storage, "book", en_cours)
+    monkeypatch.setattr(app_module.repository, "book", en_cours)
     response = client.post("/api/shifts/s1/assignments", json={"agentId": "agt_1"})
 
     assert response.status_code == 409

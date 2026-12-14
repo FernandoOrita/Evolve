@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from Models import Assignment, Schedule
-from Utils.json import JsonData
+from models import Assignment, Schedule
+from database.json_file import JsonData
 
 FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "data.json"
 
@@ -59,7 +59,7 @@ def test_echec_d_ecriture_laisse_le_fichier_intact(data_file, monkeypatch):
     def explose(*args, **kwargs):
         raise OSError("disque plein")
 
-    monkeypatch.setattr("Utils.json.json.dump", explose)
+    monkeypatch.setattr("database.json_file.json.dump", explose)
     with pytest.raises(OSError):
         JsonData.save(Schedule())
 
