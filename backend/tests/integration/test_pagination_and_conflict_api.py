@@ -48,6 +48,42 @@ def test_parcours_page_par_page(client):
     assert "X-Next-Cursor" not in page3.headers
 
 
+def test_cors_autorise_frontend_localhost_et_expose_lecurseur(client):
+    response = client.get(
+        "/api/shifts/s1/available-agents?limit=2",
+        headers={"Origin": "http://localhost:5173"},
+    )
+
+    assert response.headers["Access-Control-Allow-Origin"] == "http://localhost:5173"
+    assert "X-Next-Cursor" in response.headers["Access-Control-Expose-Headers"]
+
+
+def test_cors_preflight_autorise_le_post_et_le_header_tenant(client):
+    response = client.options(
+        "/api/shifts/s1/assignments",
+        headers={
+            "Origin": "http://localhost:8080",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type,x-tenant-id",
+        },
+    )
+
+    assert response.headers["Access-Control-Allow-Origin"] == "http://localhost:8080"
+    assert "POST" in response.headers["Access-Control-Allow-Methods"]
+    allowed_headers = response.headers["Access-Control-Allow-Headers"].lower()
+    assert "content-type" in allowed_headers
+    assert "x-tenant-id" in allowed_headers
+
+
+def test_cors_refuse_une_origine_non_configuree(client):
+    response = client.get(
+        "/api/storage",
+        headers={"Origin": "https://example.com"},
+    )
+
+    assert "Access-Control-Allow-Origin" not in response.headers
+
+
 @pytest.mark.parametrize("limit", ["0", "-1", "1001", "abc"])
 def test_limit_invalide_retourne_400(client, limit):
     assert client.get(f"/api/shifts/s1/available-agents?limit={limit}").status_code == 400

@@ -28,6 +28,7 @@ services:
       # schémas migrés (vide = public) et schéma servi par l'API (vide = le premier)
       DB_SCHEMAS: ${DB_SCHEMAS:-}
       DB_SCHEMA: ${DB_SCHEMA:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080,http://127.0.0.1:8080}
     volumes:
       - backend-data:/data
       - ${SEED_FILE:-./backend/data.seed.json}:/seed/seed.json:ro

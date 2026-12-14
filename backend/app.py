@@ -11,8 +11,10 @@ Couches :
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 
 from flask import Flask, g, request
+from flask_cors import CORS
 
 import database  # noqa: F401  (import pour son effet : charge backend/.env AVANT de choisir le dépôt)
 from database import request_schema
@@ -33,6 +35,22 @@ def create_app(repository: ScheduleRepository | None = None) -> Flask:
     (en PostgreSQL, refuse de démarrer si les migrations n'ont pas été appliquées)."""
     repository = repository or create_repository()
     flask_app = Flask(__name__)
+    cors_origins = os.environ.get(
+        "CORS_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173,"
+        "http://localhost:8080,http://127.0.0.1:8080",
+    )
+    CORS(
+        flask_app,
+        resources={
+            r"/api/*": {
+                "origins": [origin.strip() for origin in cors_origins.split(",") if origin.strip()],
+                "methods": ["GET", "POST", "OPTIONS"],
+                "allow_headers": ["Content-Type", "X-Tenant-ID"],
+                "expose_headers": ["X-Next-Cursor"],
+            }
+        },
+    )
     flask_app.json.ensure_ascii = False   # accents lisibles dans les réponses JSON
     flask_app.json.sort_keys = False      # garde l'ordre des champs : {"id", "shiftId", "agentId"}
     flask_app.extensions["evolve"] = Services(
