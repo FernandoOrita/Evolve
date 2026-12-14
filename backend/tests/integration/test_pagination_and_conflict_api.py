@@ -48,7 +48,7 @@ def test_parcours_page_par_page(client):
     assert "X-Next-Cursor" not in page3.headers
 
 
-def test_cors_autorise_frontend_localhost_et_expose_lecurseur(client):
+def test_cors_autorise_frontend_localhost_et_expose_le_curseur(client):
     response = client.get(
         "/api/shifts/s1/available-agents?limit=2",
         headers={"Origin": "http://localhost:5173"},

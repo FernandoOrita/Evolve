@@ -10,8 +10,8 @@ Couches :
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import os
+from dataclasses import dataclass
 
 from flask import Flask, g, request
 from flask_cors import CORS
