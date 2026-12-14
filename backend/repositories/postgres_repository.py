@@ -34,15 +34,17 @@ sécurité si quelqu'un écrit dans la base sans passer par ce code.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar, Token
 import time
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Iterator
 
 from sqlalchemy import text
 from sqlalchemy.engine import URL, Connection, make_url
 from sqlalchemy.exc import DBAPIError
 
-from database import app_schema
+from database import SCHEMA_NAME, app_schema
 from database.engine import create_engine
 from models import (
     Agent,
@@ -129,12 +131,42 @@ class PostgresRepository(ScheduleRepository):
 
     def __init__(self, url: str | URL, schema: str | None = None) -> None:
         """Ne crée rien dans la base : le schéma vient des migrations (python -m database.migrate).
-        schema : schéma PostgreSQL servi (DB_SCHEMA, sinon le premier de DB_SCHEMAS, sinon public)."""
+        schema : schéma par défaut (DB_SCHEMA, sinon le premier de DB_SCHEMAS, sinon public)."""
         self.url = make_url(url)
-        self.schema = schema or app_schema()
-        self.engine = create_engine(self.url, self.schema)
-        self._code_counts: dict[str, int] = {}
-        self._code_counts_at = float("-inf")
+        self._default_schema = schema if schema is not None else app_schema()
+        self._request_schema: ContextVar[str | None] = ContextVar(
+            f"postgres_schema_{id(self)}", default=None
+        )
+        self.engine = create_engine(self.url, self._default_schema)
+        self._code_counts: dict[str, dict[str, int]] = {}
+        self._code_counts_at: dict[str, float] = {}
+
+    @property
+    def schema(self) -> str:
+        return self._request_schema.get() or self._default_schema
+
+    def set_request_schema(self, schema: str) -> Token[str | None]:
+        if not SCHEMA_NAME.fullmatch(schema):
+            raise ValueError(f"Nom de schéma invalide : {schema!r}")
+        return self._request_schema.set(schema)
+
+    def reset_request_schema(self, token: Token[str | None]) -> None:
+        self._request_schema.reset(token)
+
+    @property
+    def tenant(self) -> str:
+        return self.schema
+
+    @contextmanager
+    def _connection(self, *, write: bool = False) -> Iterator[Connection]:
+        manager = self.engine.begin() if write else self.engine.connect()
+        with manager as conn:
+            search_path = "public" if self.schema == "public" else f"{self.schema}, public"
+            conn.execute(
+                text("SELECT set_config('search_path', :search_path, true)"),
+                {"search_path": search_path},
+            )
+            yield conn
 
     # ------------------------------------------------------------------ lecture
     @staticmethod
@@ -153,7 +185,7 @@ class PostgresRepository(ScheduleRepository):
         )
 
     def get_shift(self, shift_id: str) -> Shift | None:
-        with self.engine.connect() as conn:
+        with self._connection() as conn:
             row = conn.execute(
                 text("SELECT id, site, start_at, end_at, headcount FROM shifts WHERE id = :id"), {"id": shift_id}
             ).first()
@@ -164,14 +196,15 @@ class PostgresRepository(ScheduleRepository):
         Les effectifs par code changent lentement : recalculés au plus toutes les CODE_COUNTS_TTL secondes."""
         if len(codes) < 2:
             return codes
-        if time.monotonic() - self._code_counts_at > CODE_COUNTS_TTL:
-            self._code_counts = dict(conn.execute(
+        schema = self.schema
+        if time.monotonic() - self._code_counts_at.get(schema, float("-inf")) > CODE_COUNTS_TTL:
+            self._code_counts[schema] = dict(conn.execute(
                 text("SELECT code, count(*) FROM qualifications GROUP BY code")).all())
-            self._code_counts_at = time.monotonic()
-        return sorted(codes, key=lambda code: self._code_counts.get(code, 0))
+            self._code_counts_at[schema] = time.monotonic()
+        return sorted(codes, key=lambda code: self._code_counts.get(schema, {}).get(code, 0))
 
     def available_agents(self, shift: Shift, limit: int, after: str | None = None) -> AgentPage:
-        with self.engine.connect() as conn:
+        with self._connection() as conn:
             codes = self._rarest_first(conn, list(shift.required_qualifications))
             params = {
                 "shift_id": shift.id,
@@ -191,7 +224,7 @@ class PostgresRepository(ScheduleRepository):
     # ------------------------------------------------------------------ réservation
     def book(self, shift_id: str, agent_id: str) -> Assignment:
         try:
-            with self.engine.begin() as conn:   # COMMIT à la sortie, ROLLBACK sur exception
+            with self._connection(write=True) as conn:   # COMMIT à la sortie, ROLLBACK sur exception
                 return self._book(conn, shift_id, agent_id)
         except DBAPIError as e:
             state = sqlstate(e)
@@ -274,14 +307,14 @@ class PostgresRepository(ScheduleRepository):
 
     # ------------------------------------------------------------------ initialisation / export
     def is_empty(self) -> bool:
-        with self.engine.connect() as conn:
+        with self._connection() as conn:
             return not conn.execute(text(
                 "SELECT EXISTS (SELECT 1 FROM agents) OR EXISTS (SELECT 1 FROM shifts)"
             )).scalar_one()
 
     def load(self) -> Schedule:
         """Export complet (tests, outils). Jamais appelé par les endpoints."""
-        with self.engine.connect() as conn:
+        with self._connection() as conn:
             quals: dict[str, list[Qualification]] = {}
             for r in conn.execute(text("SELECT agent_id, code, expires_on FROM qualifications ORDER BY agent_id, code")):
                 quals.setdefault(r.agent_id, []).append(Qualification(r.agent_id, r.code, r.expires_on))
@@ -300,7 +333,7 @@ class PostgresRepository(ScheduleRepository):
 
     def replace_all(self, schedule: Schedule) -> None:
         shifts_by_id = {s.id: s for s in schedule.shifts}
-        with self.engine.begin() as conn:   # tout ou rien
+        with self._connection(write=True) as conn:   # tout ou rien
             conn.execute(text(
                 "TRUNCATE assignments, shift_required_qualifications, shifts, qualifications, agents"
             ))

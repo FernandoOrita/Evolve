@@ -17,5 +17,6 @@ def test_storage_retourne_le_type_json():
     body = response.get_json()
     assert body["type"] == "json"
     assert body["label"] == "Fichier JSON"
+    assert body["tenant"] is None
     assert body["location"].endswith(".json")
     assert "verrou" in body["atomicity"]

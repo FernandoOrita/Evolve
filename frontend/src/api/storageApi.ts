@@ -5,6 +5,7 @@ export type StorageType = 'json' | 'postgres'
 export interface StorageInfo {
   type: StorageType
   label: string
+  tenant: string | null
   location: string
   /** Comment une réservation est rendue atomique (verrou, transaction, contraintes) */
   atomicity: string

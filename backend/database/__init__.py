@@ -10,7 +10,8 @@ Contenu du paquet :
 
 Schémas PostgreSQL (plusieurs clients dans une même base) :
     DB_SCHEMAS=tenant1,tenant2,tenant3   schémas créés et migrés (défaut : public)
-    DB_SCHEMA=tenant2                    schéma servi par l'API (défaut : le premier de DB_SCHEMAS)
+    DB_SCHEMA=tenant2                    tenant par défaut (défaut : le premier de DB_SCHEMAS)
+    X-Tenant-ID                         sélectionne un schéma autorisé par requête
 
 SQLAlchemy n'est importé que si STORAGE=postgres : en mode json, aucun pilote de base n'est nécessaire.
 """
@@ -77,8 +78,29 @@ def migration_schemas(env: Mapping[str, str] = os.environ) -> list[str]:
 
 def app_schema(env: Mapping[str, str] = os.environ) -> str:
     """Schéma servi par l'API : DB_SCHEMA, sinon le premier de DB_SCHEMAS, sinon public.
-    Une instance de l'API sert un seul schéma (un client)."""
+    Utilisé comme défaut lorsque la requête ne fournit pas X-Tenant-ID."""
     return parse_schemas(env.get("DB_SCHEMA"))[0] if env.get("DB_SCHEMA") else migration_schemas(env)[0]
+
+
+def tenant_schemas(env: Mapping[str, str] = os.environ) -> list[str]:
+    """Schémas que l'API peut sélectionner : DB_SCHEMAS et le schéma par défaut."""
+    configured = env.get("DB_SCHEMAS")
+    schemas = parse_schemas(configured) if configured and configured.strip() else []
+    default = app_schema(env)
+    if default not in schemas:
+        schemas.append(default)
+    return schemas
+
+
+def request_schema(header: str | None, env: Mapping[str, str] = os.environ) -> str:
+    """Valide X-Tenant-ID, ou retourne le schéma par défaut si le header est absent."""
+    default = app_schema(env)
+    if header is None:
+        return default
+    allowed = tenant_schemas(env)
+    if header not in allowed:
+        raise ValueError(f"Tenant {header!r} non configuré. Valeurs autorisées : {', '.join(allowed)}")
+    return header
 
 
 __all__ = [
@@ -88,5 +110,7 @@ __all__ = [
     "migration_schemas",
     "parse_schemas",
     "postgres_url",
+    "request_schema",
+    "tenant_schemas",
     "storage_kind",
 ]

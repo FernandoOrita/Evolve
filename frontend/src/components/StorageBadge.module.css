@@ -44,6 +44,11 @@
   content: ' ·';
 }
 
+.tenant {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
 .loading {
   --tone: var(--muted);
   color: var(--muted);

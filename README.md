@@ -4,7 +4,7 @@
 
 - **Multi-tenant** : l'environnement de production est multi-tenant, un schéma PostgreSQL par client dans une même base. Nous testons avec 1 à 3 tenants (`DB_SCHEMAS=tenant1,tenant2,tenant3`).
 - **Volumétrie** : dans chaque schéma, chaque table compte moins de 1 million de lignes. À ce volume, PostgreSQL suffit, à condition d'avoir des index adaptés et un pool de connexions bien réglé ; ni partitionnement ni sharding ne sont nécessaires. Les mesures (`backend/tools/perf_pg.py`) ont été faites avec une marge : 50 000 agents, 500 000 quarts et environ 3 millions d'affectations.
-- **Une instance par tenant** : une instance de l'API sert un seul schéma (`DB_SCHEMA`). Pour servir plusieurs tenants, on déploie plusieurs instances, ou plus tard on choisit le schéma à chaque requête.
+- **Un schéma par tenant** : avec PostgreSQL, l'API sélectionne le schéma de chaque requête à partir du header `X-Tenant-ID`. Les valeurs doivent être configurées dans `DB_SCHEMAS` ou `DB_SCHEMA`; sans header, le défaut est `DB_SCHEMA`, puis le premier `DB_SCHEMAS`, puis `public`.
 - **Connexions** : le total `workers × (DB_POOL_SIZE + DB_MAX_OVERFLOW)` de toutes les instances doit rester sous le `max_connections` de PostgreSQL. Au-delà, on ajoute PgBouncer.
 
 ## Choix d'architecture
@@ -38,7 +38,8 @@ docker compose up --build
 
 ```bash
 cd backend
-python -m venv .venv
+py -0p
+py -3.10 -m venv .venv
 source .venv/bin/activate       # Windows : .venv\Scripts\activate
 pip install -r requirements-dev.txt
 cp .env.example .env            # STORAGE=json, DATA_FILE=data.json

@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 
-from database import postgres_url, storage_kind
+from database import app_schema, postgres_url, storage_kind, tenant_schemas
 
 from .base import LoadAllRepository, ScheduleRepository
 
@@ -24,9 +24,10 @@ def create_repository(env: Mapping[str, str] = os.environ, check_schema: bool = 
 
         from .postgres_repository import PostgresRepository
 
-        repository = PostgresRepository(postgres_url(env))
+        repository = PostgresRepository(postgres_url(env), schema=app_schema(env))
         if check_schema:
-            verify(repository.engine, repository.schema)
+            for schema in tenant_schemas(env):
+                verify(repository.engine, schema)
         return repository
 
     from .json_repository import JsonRepository

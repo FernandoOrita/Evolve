@@ -27,7 +27,7 @@ export default function StorageBadge() {
       className={styles.badge}
       style={{ '--tone': look.color } as CSSProperties}
       title={`${look.kind} · ${info.location}\nAtomicité : ${info.atomicity}`}
-      aria-label={`Stockage : ${info.label}`}
+      aria-label={`Stockage : ${info.label}${info.tenant ? `, tenant ${info.tenant}` : ''}`}
     >
       <span className={styles.dot} />
       <span className={styles.icon} aria-hidden="true">
@@ -35,6 +35,7 @@ export default function StorageBadge() {
       </span>
       <span className={styles.kind}>{look.kind}</span>
       <strong>{info.label}</strong>
+      {info.tenant && <span className={styles.tenant}>Tenant {info.tenant}</span>}
     </span>
   )
 }

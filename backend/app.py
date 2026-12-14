@@ -12,12 +12,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from flask import Flask
+from flask import Flask, g, request
 
 import database  # noqa: F401  (import pour son effet : charge backend/.env AVANT de choisir le dépôt)
+from database import request_schema
 from repositories import ScheduleRepository, create_repository
 from routes import register_routes
-from services import AvailabilityService, BookingService
+from services import AvailabilityService, BookingService, InvalidRequestError
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,34 @@ def create_app(repository: ScheduleRepository | None = None) -> Flask:
         availability=AvailabilityService(repository),
         booking=BookingService(repository),
     )
+
+    if repository.kind == "postgres":
+        from repositories.postgres_repository import PostgresRepository
+
+        if not isinstance(repository, PostgresRepository):
+            raise TypeError("Le stockage postgres doit utiliser PostgresRepository")
+
+        @flask_app.before_request
+        def select_tenant():
+            try:
+                schema = request_schema(request.headers.get("X-Tenant-ID"))
+            except ValueError as error:
+                raise InvalidRequestError(str(error)) from error
+            g.tenant_schema_token = repository.set_request_schema(schema)
+
+        @flask_app.teardown_request
+        def reset_tenant(_error):
+            token = g.pop("tenant_schema_token", None)
+            if token is not None:
+                repository.reset_request_schema(token)
+
+    else:
+
+        @flask_app.before_request
+        def reject_tenant_header():
+            if request.headers.get("X-Tenant-ID") is not None:
+                raise InvalidRequestError("X-Tenant-ID est disponible uniquement avec STORAGE=postgres")
+
     register_routes(flask_app)
     return flask_app
 

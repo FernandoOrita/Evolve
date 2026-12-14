@@ -178,6 +178,6 @@ def test_les_ids_continuent_apres_ceux_du_fichier(seeded, seed_schedule):
 def test_describe_ne_contient_pas_de_mot_de_passe(storage):
     info = storage.describe()
 
-    assert set(info) == {"type", "label", "location", "atomicity"}
+    assert set(info) == {"type", "label", "tenant", "location", "atomicity"}
     assert "password" not in info["location"].lower()
     assert ":evolve@" not in info["location"]

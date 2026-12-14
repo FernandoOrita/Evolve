@@ -60,8 +60,19 @@ class ScheduleRepository(ABC):
     def location(self) -> str:
         """Où sont les données, SANS mot de passe (affiché dans le frontend)."""
 
+    @property
+    def tenant(self) -> str | None:
+        """Tenant/schema PostgreSQL sélectionné, ou None pour les stockages sans tenant."""
+        return None
+
     def describe(self) -> dict[str, Any]:
-        return {"type": self.kind, "label": self.label, "location": self.location(), "atomicity": self.atomicity}
+        return {
+            "type": self.kind,
+            "label": self.label,
+            "tenant": self.tenant,
+            "location": self.location(),
+            "atomicity": self.atomicity,
+        }
 
 
 def paginate(agents: list[AgentRef], limit: int, after: str | None) -> AgentPage:
