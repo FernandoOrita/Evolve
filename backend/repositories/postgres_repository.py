@@ -1,15 +1,17 @@
-"""Stockage PostgreSQL pour la production (50 000 agents, 500 000 quarts, millions d'affectations).
+"""Dépôt PostgreSQL pour la production (50 000 agents, 500 000 quarts, millions d'affectations).
 
 Différence avec les autres stockages : on ne charge JAMAIS tout le planning. Chaque endpoint fait
 une ou quelques requêtes indexées, et c'est la base qui garantit les règles en cas de concurrence.
 
-Schéma (pensé pour les requêtes, pas calqué sur les classes) :
+Schéma (pensé pour les requêtes, pas calqué sur les classes), créé par les migrations
+(migrations/versions/, appliquées par python -m database.migrate) :
     agents(id, name)
     qualifications(agent_id, code, expires_on)          index (code, agent_id) INCLUDE (expires_on)
     shifts(id, site, start_at, end_at, headcount, assigned_count)
     shift_required_qualifications(shift_id, code, position)
     assignments(id, shift_id, agent_id, period)         period = [début, fin) du quart, copié
                                                         index GiST (agent_id, period) et GiST (period)
+Au démarrage, l'application vérifie seulement que la base est à la dernière migration (create_repository).
 
 Garanties de la base :
     - CHECK (assigned_count <= headcount)   : jamais plus d'agents que de places
@@ -32,18 +34,20 @@ sécurité si quelqu'un écrit dans la base sans passer par ce code.
 
 from __future__ import annotations
 
-import os
 import time
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 from sqlalchemy.engine import URL, Connection, make_url
 from sqlalchemy.exc import DBAPIError
 
-from Models import (
+from database.engine import create_engine
+from models import (
     Agent,
     AgentNotFoundError,
+    AgentPage,
+    AgentRef,
     AgentUnavailableError,
     Assignment,
     BookingConflictError,
@@ -54,71 +58,14 @@ from Models import (
     ShiftNotFoundError,
 )
 
-from .base import AgentPage, AgentRef, Storage
+from .base import ScheduleRepository
 
 # Codes d'erreur PostgreSQL (SQLSTATE)
 LOCK_NOT_AVAILABLE = "55P03"   # FOR UPDATE NOWAIT : ligne déjà verrouillée
 EXCLUSION_VIOLATION = "23P01"  # chevauchement refusé par la contrainte EXCLUDE
 UNIQUE_VIOLATION = "23505"
 CHECK_VIOLATION = "23514"      # assigned_count > headcount
-CODE_COUNTS_TTL = 60.0
-
-# Verrou consultatif : un seul processus crée le schéma à la fois (plusieurs workers démarrent ensemble)
-SCHEMA_LOCK_ID = 74_210_001
-
-SCHEMA = """
-CREATE EXTENSION IF NOT EXISTS btree_gist;
-
-CREATE TABLE IF NOT EXISTS agents (
-    id   text PRIMARY KEY,
-    name text NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS qualifications (
-    agent_id   text NOT NULL REFERENCES agents (id) ON DELETE CASCADE,
-    code       text NOT NULL,
-    expires_on date NOT NULL,
-    PRIMARY KEY (agent_id, code)
-);
--- « qui détient CODE ? », parcouru DANS L'ORDRE des agent_id : la pagination s'arrête dès que la
--- page est pleine. expires_on est inclus dans l'index (pas besoin de lire la table).
-DROP INDEX IF EXISTS ix_qualifications_code_expiry;
-CREATE INDEX IF NOT EXISTS ix_qualifications_code_agent ON qualifications (code, agent_id) INCLUDE (expires_on);
-
-CREATE TABLE IF NOT EXISTS shifts (
-    id             text PRIMARY KEY,
-    site           text NOT NULL,
-    start_at       timestamptz NOT NULL,
-    end_at         timestamptz NOT NULL,
-    headcount      integer NOT NULL CHECK (headcount >= 1),
-    assigned_count integer NOT NULL DEFAULT 0,
-    CONSTRAINT shifts_end_after_start CHECK (end_at > start_at),
-    CONSTRAINT shifts_not_overbooked CHECK (assigned_count BETWEEN 0 AND headcount)
-);
-
-CREATE TABLE IF NOT EXISTS shift_required_qualifications (
-    shift_id text NOT NULL REFERENCES shifts (id) ON DELETE CASCADE,
-    code     text NOT NULL,
-    position smallint NOT NULL,
-    PRIMARY KEY (shift_id, code)
-);
-
-CREATE SEQUENCE IF NOT EXISTS assignment_number_seq;
-
-CREATE TABLE IF NOT EXISTS assignments (
-    id       text PRIMARY KEY DEFAULT 'asg_' || nextval('assignment_number_seq'),
-    shift_id text NOT NULL REFERENCES shifts (id) ON DELETE CASCADE,
-    agent_id text NOT NULL REFERENCES agents (id) ON DELETE CASCADE,
-    period   tstzrange NOT NULL,   -- copie de [start_at, end_at) du quart : chevauchement sans jointure
-    CONSTRAINT assignments_shift_agent_unique UNIQUE (shift_id, agent_id),
-    -- Un agent ne peut pas être sur deux quarts qui se chevauchent. L'index GiST créé par la
-    -- contrainte sert aussi à la recherche de disponibilité (agent_id = ? AND period && ?).
-    CONSTRAINT assignments_no_overlap EXCLUDE USING gist (agent_id WITH =, period WITH &&)
-);
-CREATE INDEX IF NOT EXISTS ix_assignments_shift ON assignments (shift_id);
--- « qui travaille pendant [début, fin) ? » sans connaître l'agent
-CREATE INDEX IF NOT EXISTS ix_assignments_period ON assignments USING gist (period);
-"""
+CODE_COUNTS_TTL = 60.0       # secondes : effectifs par qualification gardés en mémoire
 
 # Disponibilité : une requête paginée par curseur. Le parcours se fait dans l'ordre des id et
 # s'arrête dès que `limit` agents sont trouvés : le coût dépend de la taille de la PAGE, pas du
@@ -170,7 +117,7 @@ def sqlstate(error: DBAPIError) -> str | None:
     return getattr(error.orig, "sqlstate", None)
 
 
-class PostgresStorage(Storage):
+class PostgresRepository(ScheduleRepository):
     kind = "postgres"
     label = "PostgreSQL"
     atomicity = (
@@ -180,21 +127,11 @@ class PostgresStorage(Storage):
     supports_multiple_writers = True
 
     def __init__(self, url: str | URL) -> None:
+        """Ne crée rien dans la base : le schéma vient des migrations (python -m database.migrate)."""
         self.url = make_url(url)
-        self.engine = create_engine(
-            self.url,
-            pool_pre_ping=True,
-            pool_size=int(os.getenv("DB_POOL_SIZE", "10")),
-            max_overflow=int(os.getenv("DB_MAX_OVERFLOW", "5")),
-        )
+        self.engine = create_engine(self.url)
         self._code_counts: dict[str, int] = {}
         self._code_counts_at = float("-inf")
-        self.create_schema()
-
-    def create_schema(self) -> None:
-        with self.engine.begin() as conn:
-            conn.execute(text("SELECT pg_advisory_xact_lock(:id)"), {"id": SCHEMA_LOCK_ID})
-            conn.exec_driver_sql(SCHEMA)
 
     # ------------------------------------------------------------------ lecture
     @staticmethod

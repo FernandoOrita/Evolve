@@ -4,3 +4,6 @@ python-dotenv
 # Pilote PostgreSQL (importé seulement si STORAGE=postgres ; inutile en mode json)
 sqlalchemy>=2.0
 psycopg[binary]>=3.2
+
+# Migrations du schéma PostgreSQL (dossier migrations/, python -m database.migrate)
+alembic>=1.13

@@ -10,7 +10,7 @@ from datetime import date
 
 import pytest
 
-from Models import (
+from models import (
     AgentNotFoundError,
     AgentUnavailableError,
     Assignment,
@@ -18,7 +18,7 @@ from Models import (
     ShiftFullError,
     ShiftNotFoundError,
 )
-from Storage import AgentRef
+from models import AgentRef
 from tests.conftest import make_agent
 from tests.storage.conftest import same
 

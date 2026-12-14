@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from Models import Agent, Schedule
+from models import Agent, Schedule
 
 FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "data.json"
 
@@ -28,15 +28,17 @@ BACKENDS = [
 def make_storage(kind: str, tmp_path: Path, monkeypatch):
     """Retourne (stockage, fonction de nettoyage). Ignore le test si PostgreSQL n'est pas configuré."""
     if kind == "json":
-        from Storage.json_storage import JsonStorage
+        from repositories.json_repository import JsonRepository
         monkeypatch.setenv("DATA_FILE", str(tmp_path / "data.json"))
-        return JsonStorage(), lambda: None
+        return JsonRepository(), lambda: None
 
     url = os.getenv("TEST_POSTGRES_URL")
     if not url:
         pytest.skip("TEST_POSTGRES_URL non défini")
-    from Storage.postgres_storage import PostgresStorage
-    storage = PostgresStorage(url)
+    from database.migrate import upgrade
+    from repositories.postgres_repository import PostgresRepository
+    upgrade(url)                          # schéma à la dernière migration
+    storage = PostgresRepository(url)
     storage.replace_all(Schedule())   # part d'une base vide
 
     def cleanup() -> None:

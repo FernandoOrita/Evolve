@@ -1,4 +1,4 @@
-# API Flask servie par gunicorn. Le stockage est choisi par STORAGE (voir Storage/__init__.py).
+# API Flask servie par gunicorn. Le stockage est choisi par STORAGE (voir database/__init__.py).
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -30,6 +30,7 @@ EXPOSE 5000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=5 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/api/storage', timeout=2)"
 
-# 1) initialise le stockage (attend que la base soit prête), 2) démarre l'API.
+# 1) migrations du schéma (PostgreSQL seulement ; attend que la base soit prête),
+# 2) données initiales si le stockage est vide, 3) démarre l'API.
 # Nombre de workers selon le stockage : voir gunicorn.conf.py (PostgreSQL : plusieurs ; sinon 1).
-CMD ["sh", "-c", "python seed.py && exec gunicorn -c gunicorn.conf.py app:app"]
+CMD ["sh", "-c", "python -m database.migrate && python seed.py && exec gunicorn -c gunicorn.conf.py app:app"]

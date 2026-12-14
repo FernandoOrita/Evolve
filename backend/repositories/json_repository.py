@@ -1,14 +1,14 @@
-"""Stockage dans un fichier JSON (DATA_FILE) : le comportement d'origine."""
+"""Dépôt dans un fichier JSON (DATA_FILE) : le comportement d'origine."""
 
 from __future__ import annotations
 
-from Models import Assignment, Schedule
-from Utils.json import JsonData
+from database.json_file import JsonData
+from models import Assignment, Schedule
 
-from .base import LoadAllStorage
+from .base import LoadAllRepository
 
 
-class JsonStorage(LoadAllStorage):
+class JsonRepository(LoadAllRepository):
     kind = "json"
     label = "Fichier JSON"
 

@@ -9,7 +9,8 @@ Usage :
     python seed.py                                  # selon les variables d'environnement
     python seed.py --file data.seed.json --mode always
 
-Lancé par le conteneur avant l'API. Attend que la base réponde (elle peut démarrer plus lentement).
+Lancé par le conteneur après les migrations (python -m database.migrate) et avant l'API.
+Attend que la base réponde (elle peut démarrer plus lentement).
 """
 
 from __future__ import annotations
@@ -23,8 +24,9 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from Models import Schedule
-from Storage import Storage, create_storage
+from database.migrate import SchemaNotReadyError
+from models import Schedule
+from repositories import ScheduleRepository, create_repository
 
 MODES = ("if-empty", "always", "never")
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -35,7 +37,7 @@ def read_seed(path: Path) -> Schedule:
         return Schedule.from_dict(json.load(f))   # valide le contenu (dates, quarts, parent/enfant)
 
 
-def seed(storage: Storage, seed_file: Path | None, mode: str) -> str:
+def seed(storage: ScheduleRepository, seed_file: Path | None, mode: str) -> str:
     """Applique la règle d'initialisation et retourne ce qui a été fait (pour le journal)."""
     if mode not in MODES:
         raise ValueError(f"SEED_MODE={mode!r} invalide : {', '.join(MODES)}")
@@ -54,15 +56,15 @@ def seed(storage: Storage, seed_file: Path | None, mode: str) -> str:
     )
 
 
-def connect_with_retry(attempts: int = 30, delay: float = 2.0) -> Storage:
+def connect_with_retry(attempts: int = 30, delay: float = 2.0) -> ScheduleRepository:
     """La base peut ne pas être prête au démarrage du conteneur : on réessaie."""
     for attempt in range(1, attempts + 1):
         try:
-            storage = create_storage()
+            storage = create_repository()
             storage.is_empty()   # vraie requête : la connexion fonctionne
             return storage
-        except ValueError:
-            raise   # mauvaise configuration (STORAGE invalide) : inutile de réessayer
+        except (ValueError, SchemaNotReadyError):
+            raise   # mauvaise configuration ou migrations non appliquées : inutile de réessayer
         except Exception as e:  # noqa: BLE001 - pilote indisponible, base pas prête…
             if attempt == attempts:
                 raise

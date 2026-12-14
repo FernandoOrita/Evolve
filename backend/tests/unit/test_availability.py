@@ -10,7 +10,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from Models import Assignment, Schedule, Shift
+from models import Assignment, Schedule, Shift
 from tests.conftest import make_agent, utc
 
 

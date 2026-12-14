@@ -21,7 +21,7 @@ for _key, _value in dotenv_values(Path(__file__).resolve().parent.parent / ".env
     if _key.startswith("TEST_") and _value and _key not in os.environ:
         os.environ[_key] = _value
 
-from Models import Agent, Assignment, Qualification, Schedule, Shift
+from models import Agent, Assignment, Qualification, Schedule, Shift
 
 
 def utc(year: int, month: int, day: int, hour: int = 0) -> datetime:

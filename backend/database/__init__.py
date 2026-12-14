@@ -1,21 +1,28 @@
-"""Choix du stockage par la variable d'environnement STORAGE.
+"""Accès aux données : quel stockage (STORAGE), comment s'y connecter, et le schéma attendu.
 
     STORAGE=json      fichier DATA_FILE (par défaut) : itérations 1 et 2, développement
     STORAGE=postgres  POSTGRES_HOST/PORT/DB/USER/PASSWORD (ou DATABASE_URL) : itération 3, production
 
-PostgreSQL est le stockage de production : requêtes indexées, réservation transactionnelle,
-plusieurs workers. JSON charge tout le planning en mémoire.
+Contenu du paquet :
+    json_file.py   lecture / écriture atomique du fichier JSON
+    engine.py      moteur SQLAlchemy (pool de connexions) pour PostgreSQL
+    migrate.py     migrations Alembic : appliquer (python -m database.migrate) et vérifier au démarrage
 
-Le pilote PostgreSQL est importé seulement si STORAGE=postgres : en mode json, SQLAlchemy
-n'est pas nécessaire.
+SQLAlchemy n'est importé que si STORAGE=postgres : en mode json, aucun pilote de base n'est nécessaire.
 """
 
 from __future__ import annotations
 
 import os
 from collections.abc import Mapping
+from pathlib import Path
 
-from .base import AgentPage, AgentRef, Storage
+from dotenv import load_dotenv
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+# backend/.env : STORAGE, POSTGRES_*… Une variable déjà définie (terminal, Docker) a priorité.
+load_dotenv(BACKEND_DIR / ".env")
 
 ALIASES = {"postgresql": "postgres", "pg": "postgres", "file": "json"}
 SUPPORTED = ("json", "postgres")
@@ -30,6 +37,7 @@ def storage_kind(env: Mapping[str, str] = os.environ) -> str:
 
 
 def postgres_url(env: Mapping[str, str] = os.environ):
+    """DATABASE_URL si défini, sinon construit à partir des variables POSTGRES_*."""
     from sqlalchemy.engine import URL
 
     if env.get("DATABASE_URL"):
@@ -44,13 +52,4 @@ def postgres_url(env: Mapping[str, str] = os.environ):
     )
 
 
-def create_storage(env: Mapping[str, str] = os.environ) -> Storage:
-    if storage_kind(env) == "postgres":
-        from .postgres_storage import PostgresStorage
-        return PostgresStorage(postgres_url(env))
-
-    from .json_storage import JsonStorage
-    return JsonStorage()
-
-
-__all__ = ["SUPPORTED", "AgentPage", "AgentRef", "Storage", "create_storage", "storage_kind"]
+__all__ = ["BACKEND_DIR", "SUPPORTED", "postgres_url", "storage_kind"]

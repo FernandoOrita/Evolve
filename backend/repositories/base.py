@@ -1,35 +1,19 @@
-"""Contrat commun à tous les stockages, et l'implémentation « tout en mémoire » des stockages simples."""
+"""Contrat des dépôts (repositories) de planning, et l'implémentation « tout en mémoire » du dépôt JSON.
+
+Un dépôt sait LIRE et ÉCRIRE le planning ; il ne connaît pas HTTP. La réservation y reste entière
+(vérifier + écrire) parce que son atomicité dépend du stockage : verrou du processus en JSON,
+transaction et verrous de ligne en PostgreSQL."""
 
 from __future__ import annotations
 
 import threading
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
 from typing import Any
 
-from Models import Assignment, BookingConflictError, Schedule, Shift
+from models import AgentPage, AgentRef, Assignment, BookingConflictError, Schedule, Shift
 
 
-@dataclass(frozen=True)
-class AgentRef:
-    """Ce que l'API renvoie pour un agent disponible : id et nom (sans les qualifications)."""
-
-    id: str
-    name: str
-
-    def to_dict(self) -> dict[str, str]:
-        return {"id": self.id, "name": self.name}
-
-
-@dataclass(frozen=True)
-class AgentPage:
-    """Une page d'agents disponibles, triés par id. next_cursor = id à passer pour la page suivante."""
-
-    items: list[AgentRef] = field(default_factory=list)
-    next_cursor: str | None = None
-
-
-class Storage(ABC):
+class ScheduleRepository(ABC):
     """Ce que l'API demande au stockage. Chaque méthode correspond à un besoin précis de l'API,
     pour qu'une base de données ne lise que les lignes utiles (pas tout le planning)."""
 
@@ -88,10 +72,10 @@ def paginate(agents: list[AgentRef], limit: int, after: str | None) -> AgentPage
     return AgentPage(items=page, next_cursor=next_cursor)
 
 
-class LoadAllStorage(Storage):
+class LoadAllRepository(ScheduleRepository):
     """Stockage simple (JSON) : on charge tout le planning et
     la logique de Schedule décide. Correct mais en O(taille des données) : pour le développement,
-    les démos et les petits volumes. En production, utiliser PostgreSQL (PostgresStorage).
+    les démos et les petits volumes. En production, utiliser PostgreSQL (PostgresRepository).
 
     Atomicité : un verrou du processus, pris SANS attendre. Si une réservation est déjà en train
     d'écrire, la suivante échoue tout de suite (BookingConflictError -> 409). Ce verrou ne protège

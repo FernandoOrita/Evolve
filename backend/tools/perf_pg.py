@@ -17,8 +17,10 @@ from sqlalchemy import create_engine, text
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # backend/
-from Storage.postgres_storage import PostgresStorage  # noqa: E402
-from Models import BookingError  # noqa: E402
+from database.migrate import upgrade  # noqa: E402
+from models import BookingError  # noqa: E402
+from repositories import postgres_repository as ps  # noqa: E402
+from repositories.postgres_repository import PostgresRepository  # noqa: E402
 
 admin_url = sys.argv[1]
 perf_url = admin_url.rsplit("/", 1)[0] + "/evolve_perf"
@@ -31,7 +33,8 @@ if not REUSE:
         c.execute(text("CREATE DATABASE evolve_perf"))
 
 t0 = time.perf_counter()
-storage = PostgresStorage(perf_url)   # crée les index manquants
+upgrade(perf_url)                      # schéma et index : migrations Alembic
+storage = PostgresRepository(perf_url)
 with storage.engine.begin() as c:
     c.execute(text("ANALYZE"))
 print(f"schéma / index : {time.perf_counter() - t0:.0f} s")
@@ -133,7 +136,6 @@ print("  résultats :", outcomes)
 
 with storage.engine.connect() as c:
     shift = storage.get_shift("shf_250000")
-    from Storage import postgres_storage as ps
     q = ps.AVAILABLE_WITH_QUALIFICATIONS if shift.required_qualifications else ps.AVAILABLE_WITHOUT_QUALIFICATIONS
     plan = c.execute(text("EXPLAIN (ANALYZE, BUFFERS) " + q.text),
                      {"shift_id": shift.id, "start_at": shift.start, "end_at": shift.end, "start_date": shift.start.date(),

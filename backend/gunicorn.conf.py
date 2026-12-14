@@ -10,7 +10,7 @@ WEB_CONCURRENCY et GUNICORN_THREADS permettent de forcer les valeurs.
 import multiprocessing
 import os
 
-from Storage import storage_kind
+from database import storage_kind
 
 MULTI_WRITER_STORAGES = {"postgres"}
 

@@ -1,6 +1,6 @@
 """Erreurs métier levées lors d'une réservation (Schedule.book).
 
-Le domaine ne connaît pas HTTP : c'est app.py qui traduit chaque erreur en code de statut.
+Le domaine ne connaît pas HTTP : c'est routes/errors.py qui traduit chaque erreur en code de statut.
 """
 
 

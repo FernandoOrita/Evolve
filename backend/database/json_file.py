@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-# Ce fichier s'appelle json.py, mais « import json » charge bien le module standard :
-# depuis Python 3, les imports sont absolus (Utils/json.py n'est accessible que par « Utils.json »).
 import json
 import os
 import tempfile
@@ -11,7 +9,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from Models import Schedule
+from models import Schedule
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DATA_FILE = "data.json"
@@ -25,7 +23,7 @@ class JsonData:
     """Classe « statique » : uniquement des méthodes de classe, on ne l'instancie pas.
 
     Usage :
-        from Utils.json import JsonData
+        from database.json_file import JsonData
         schedule = JsonData.load()
         schedule.agents, schedule.shifts, schedule.assignments
         JsonData.save(schedule)
