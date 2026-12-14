@@ -25,6 +25,9 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-evolve}
       POSTGRES_USER: ${POSTGRES_USER:-evolve}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-evolve}
+      # schémas migrés (vide = public) et schéma servi par l'API (vide = le premier)
+      DB_SCHEMAS: ${DB_SCHEMAS:-}
+      DB_SCHEMA: ${DB_SCHEMA:-}
     volumes:
       - backend-data:/data
       - ${SEED_FILE:-./backend/data.seed.json}:/seed/seed.json:ro
